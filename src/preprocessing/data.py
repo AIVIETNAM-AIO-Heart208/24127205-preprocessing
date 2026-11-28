@@ -15,6 +15,22 @@ from .config import CV_FOLDS, DATA_DIR, DATASET, RANDOM_STATE, DEVELOPMENT_FRACT
 
 WEATHER_URL = "https://www.kaggle.com/datasets/jsphyg/weather-dataset-rattle-package"
 IMDB_URL = "https://huggingface.co/datasets/stanfordnlp/imdb"
+IMDB_REVISION = "e6281661ce1c48d982bc483cf8a173c1bbeb5d31"
+
+
+def load_imdb(split: str) -> pd.DataFrame:
+    """Load one official labeled split from the pinned Hugging Face revision."""
+    if split not in {"train", "test"}:
+        raise ValueError("IMDb split must be train or test")
+    from datasets import load_dataset
+
+    dataset = load_dataset(
+        "stanfordnlp/imdb", split=split, revision=IMDB_REVISION, token=False,
+        cache_dir=str(DATA_DIR / "raw" / "huggingface"),
+    )
+    if len(dataset) != 25_000 or dataset.features["label"].names != ["neg", "pos"]:
+        raise ValueError("Unexpected IMDb split size or label schema")
+    return dataset.to_pandas()
 
 
 def weather_file():
