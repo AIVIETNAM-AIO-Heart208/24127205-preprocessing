@@ -12,9 +12,9 @@ project:
         - file: weather/04_ablation_pipeline.ipynb
     - title: IMDb
       children:
-        - file: imdb/04_eda.ipynb
-        - file: imdb/05_cleaning_tokenization.ipynb
-        - file: imdb/06_vectorization_evaluation.ipynb
+        - file: imdb/05_eda.ipynb
+        - file: imdb/06_cleaning_tokenization.ipynb
+        - file: imdb/07_vectorization_evaluation.ipynb
     - file: report.md
   bibliography:
     - references.bib

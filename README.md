@@ -1,12 +1,13 @@
 # Tiền xử lý Rain in Australia và IMDb
 
-Khung đồ án cá nhân cho hai bài toán dự đoán mưa và phân loại cảm xúc.
+Đồ án môn Khai phá dữ liệu đo tác động của tiền xử lý lên dự báo mưa với WeatherAUS và phân loại cảm xúc với IMDb.
 
 | Thông tin | Giá trị |
 |---|---|
-| Họ tên | Chưa điền |
-| MSSV | Chưa điền |
-| GitHub Pages | Bổ sung sau lần xuất bản đầu tiên |
+| Họ tên | Nguyễn Văn Minh |
+| MSSV | 24127205 |
+| Jupyter Book | [Đọc bản đã xuất bản](https://aivietnam-aio-heart208.github.io/24127205-preprocessing/) |
+| Báo cáo | [Kết quả, so sánh và giới hạn](book/report.md) |
 
 ## Cấu trúc
 
@@ -24,20 +25,27 @@ Khung đồ án cá nhân cho hai bài toán dự đoán mưa và phân loại c
 Từ thư mục gốc, dùng Python 3.11 và Node.js 22 cho Jupyter Book. Các lệnh sau chạy trong PowerShell.
 
 ```powershell
+git clone https://github.com/AIVIETNAM-AIO-Heart208/24127205-preprocessing.git
+cd 24127205-preprocessing
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+python -m ruff check src tests
+python -m ruff format --check src tests
+python -m pytest -q
 python -m ipykernel install --sys-prefix --name python3
-jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1800 book/weather/*.ipynb book/imdb/*.ipynb
+jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 book/weather/*.ipynb book/imdb/*.ipynb
 cd book
 jupyter book build --html
 ```
+
+Để xem trước, chạy `python -m http.server 8000 --directory _build/html` từ thư mục `book/` và mở `http://localhost:8000`.
 
 Trang mở đầu sau khi build nằm ở `book/_build/html/index.html`. Để tái lập riêng phần A, chạy lệnh nbconvert phía trên với `book/weather/*.ipynb`. Lần đầu cần mạng để tải CSV công khai từ Kaggle. Chương 01 in SHA-256 để đối chiếu phiên bản. Các chương tải dữ liệu độc lập thông qua package cài editable. Kết quả và hình nằm trong output notebook.
 
 ### Thí nghiệm WeatherAUS
 
-Chương 01 kiểm tra điều kiện đề bài, phân phối, tương quan và MCAR. Chương 02 so sánh điền khuyết, ngoại lai và scaling. Chương 03 phân tích VIF, lựa chọn đặc trưng, giảm chiều và đối chứng tái cân bằng trên ordinal. Chương 04 so sánh ablation và năm encoder, khóa cấu hình bằng CV rồi đánh giá holdout lịch sử. Chạy cả bốn chương WeatherAUS bằng wildcard ở trên; k-NN và giảm chiều là các phần tốn thời gian nhất. Các tham số chia mẫu chính nằm trong `src/preprocessing/config.py`. Máy thực nghiệm có khoảng 16 GB RAM, 16 luồng logic. Kernel giới hạn BLAS ở một luồng để tránh song song lồng nhau.
+Chương 01 kiểm tra điều kiện đề bài, phân phối, tương quan và MCAR. Chương 02 so sánh điền khuyết, ngoại lai và scaling. Chương 03 phân tích VIF, lựa chọn đặc trưng, giảm chiều và đối chứng tái cân bằng trên ordinal. Chương 04 so sánh năm encoder và lần lượt bỏ từng thuộc tính trong pipeline k-NN và one-hot. CV chọn bỏ Rainfall, giữ 20 thuộc tính cho lần đánh giá trên holdout lịch sử. Chạy cả bốn chương WeatherAUS bằng wildcard ở trên; k-NN và giảm chiều là các phần tốn thời gian nhất. Các tham số chia mẫu chính nằm trong `src/preprocessing/config.py`. Máy thực nghiệm có khoảng 16 GB RAM, 16 luồng logic. Kernel giới hạn BLAS ở một luồng để tránh song song lồng nhau.
 
 Chỉ dùng tập phát triển để chọn phương pháp. Các fold cách nhau tối thiểu một ngày trống; mọi dòng cùng ngày ở cùng phía. Các mẫu ngẫu nhiên đều có seed 42, được sắp lại theo ngày. Kết quả trên mẫu có sai số lấy mẫu và có thể khác kết quả dùng toàn bộ trạm/ngày.
 
@@ -47,7 +55,7 @@ UMAP được chính đề bài nêu cho tập lớn, nhưng danh sách thư vi�
 
 ## Tái lập phần IMDb
 
-Chương 04 phân tích độ dài, độ phong phú từ vựng và Zipf. Chương 05 đánh giá chuẩn hóa, OOV trên test chính thức, stopwords và biến đổi hình thái. Chương 06 so sánh sáu biểu diễn, K-Means, Linear SVM và pipeline cuối. Tải corpus và trọng số theo revision cố định. NLTK lấy Punkt và WordNet trong lần chạy đầu. Corpus, tài nguyên NLP và embedding được cache bên dưới `data/`.
+Chương 05 phân tích độ dài, độ phong phú từ vựng và Zipf. Chương 06 đánh giá chuẩn hóa, OOV trên test chính thức, stopwords và biến đổi hình thái. Chương 07 so sánh sáu biểu diễn, K-Means, Linear SVM và pipeline cuối. Tải corpus và trọng số theo revision cố định. NLTK lấy Punkt và WordNet trong lần chạy đầu. Corpus, tài nguyên NLP và embedding được cache bên dưới `data/`.
 
 ```powershell
 python -m pytest -q
@@ -58,4 +66,4 @@ Các thí nghiệm chính dùng đủ 25.000 review train, năm fold phân tần
 
 ## GitHub Pages
 
-Trong Settings → Pages của repo GitHub cá nhân, chọn GitHub Actions. Khi có push lên `main`, workflow build HTML từ output đã lưu rồi triển khai book. Chạy lại notebook tại máy khi thay đổi dữ liệu, mã hoặc cấu hình thí nghiệm.
+Trong Settings → Pages của repo GitHub cá nhân, chọn GitHub Actions. Khi có push lên `main`, workflow cài môi trường CPU, chạy lint và unit tests, kiểm tra cú pháp cùng output notebook đã lưu, rồi build và triển khai HTML. Để tái lập toàn bộ phép đo, dùng lệnh chạy notebook ở trên. Mã, bảng và hình của mỗi thí nghiệm nằm trong chương tương ứng.

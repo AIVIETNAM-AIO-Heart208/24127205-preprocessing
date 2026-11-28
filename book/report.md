@@ -1,6 +1,15 @@
 # Báo cáo so sánh và kết luận
 
-Báo cáo tổng hợp các đối chứng tiền xử lý và kết quả đánh giá của WeatherAUS và IMDb.
+## Tóm tắt
+
+WeatherAUS dùng năm fold theo ngày và chọn k-NN kết hợp one-hot, bỏ riêng Rainfall và đạt **0,75457 macro F1** trên CV so với **0,73776** của baseline. IMDb dùng năm fold phân tầng theo nhóm review trùng và chọn TF-IDF 1–2 với Linear SVM, đạt **0,90558** trên CV. Holdout WeatherAUS từng được xem. Test IMDb có 123 dòng nhận diện là trùng với train. Phần kết quả trình bày độ nhạy và phạm vi áp dụng của từng thiết kế.
+
+## Câu hỏi nghiên cứu
+
+1. Các phép đo thiếu và cực trị ảnh hưởng thế nào đến WeatherAUS, và lợi thế điền khuyết có chuyển thành lợi thế dự báo?
+2. Mã hóa, scaling và lựa chọn thuộc tính thay đổi kết quả dự báo mưa ra sao khi đánh giá theo ngày?
+3. Chuẩn hóa và đơn vị token ảnh hưởng thế nào đến từ vựng, OOV và dự báo sentiment?
+4. Biểu diễn từ vựng và ngữ nghĩa khác nhau ra sao về dự báo, độ tách lớp và chi phí?
 
 ## WeatherAUS
 
@@ -35,7 +44,15 @@ MICE gốc sinh 580 lượng mưa âm trên 1.490 lượt điền (298 ô × 5 b
 
 k-NN phù hợp nhất trong thí nghiệm tái tạo này. Mặt nạ MCAR trên các ô đã quan sát chưa mô phỏng được trường hợp một trạm thiếu phép đo suốt nhiều năm. Mode theo trạm khôi phục đúng hướng gió 9 giờ ở 15,9% ô, so với 6,4% bằng mode chung. Do độ chính xác thấp, pipeline phân loại giữ thiếu phân loại thành một mức riêng.
 
-Trên 10.000 dòng, IQR đánh dấu 5.545 dòng, Z-score đánh dấu 588, DBSCAN đánh dấu 189. Các cấu hình IF và LOF có tỷ lệ gắn cờ chịu ảnh hưởng trực tiếp của contamination. Đọc ma trận Jaccard để kiểm tra chúng có đánh dấu cùng dòng hay không. IQR đánh dấu 72,0% ngày mưa, cao hơn 50,7% ngày khô. Do thiếu căn cứ xác định lỗi cảm biến, pipeline giữ các cực trị. Thống kê KS đo dịch chuyển của biên sau loại dòng. Sự chồng lấp giữa hai mẫu hạn chế giá trị suy luận của p-value.
+| Phương pháp | Tỷ lệ gắn cờ | Tỷ lệ trong lớp mưa | Tỷ lệ trong lớp khô |
+|---|---:|---:|---:|
+| IQR | 55,45% | 72,02% | 50,68% |
+| Z-score | 5,88% | 11,40% | 4,29% |
+| Isolation Forest (0,05) | 5,00% | 10,37% | 3,45% |
+| LOF (20 láng giềng) | 5,00% | 7,24% | 4,35% |
+| DBSCAN | 1,89% | 4,69% | 1,08% |
+
+Trên 10.000 dòng, IQR đánh dấu 5.545 dòng, Z-score đánh dấu 588, DBSCAN đánh dấu 189. Các cấu hình IF và LOF có tỷ lệ gắn cờ chịu ảnh hưởng trực tiếp của contamination. Đọc ma trận Jaccard để kiểm tra chúng có đánh dấu cùng dòng hay không. IQR đánh dấu 72,0% ngày mưa, cao hơn 50,7% ngày khô. Do thiếu căn cứ xác định lỗi cảm biến, pipeline giữ các cực trị. Thống kê KS đo dịch chuyển của biên sau loại dòng. Sự chồng lấp giữa hai mẫu hạn chế giá trị suy luận của p-value. {cite:p}`liu2008,breunig2000,ester1996`
 
 Chương 2 dùng cùng dữ liệu đã điền trung vị để so sánh năm đầu ra scaling. Ba phép affine giữ hình dạng phân phối từng biến. Quantile thay đổi hình dạng phân phối và khoảng cách giữa các giá trị cực đoan. Chương 4 kiểm tra riêng tác động của điền khuyết lên dự báo. Khi giữ nguyên ordinal encoding và Standard Scaling, thay trung vị bằng k-NN (k = 10) làm macro F1 trung bình tăng từ 0,73776 lên 0,74467. k-NN đạt điểm cao hơn ở 4/5 fold theo thời gian. [So sánh scaling ở Chương 2](weather/02_imputation_outliers_scaling.ipynb) · [Thí nghiệm E1 ở Chương 4](weather/04_ablation_pipeline.ipynb)
 
@@ -43,7 +60,7 @@ Chương 2 dùng cùng dữ liệu đã điền trung vị để so sánh năm �
 
 VIF cực đại nằm trong khoảng 32–34 trên fold đại diện. Chương 03 so sánh số chiều có VIF vượt 5 và 10, tách nhóm khí tượng khỏi cột đầu ra của encoder. Tương quan cao giữa nhiều phép đo khí tượng vẫn tồn tại sau mã hóa. Biểu diễn ordinal một cột mỗi thuộc tính giúp đánh giá bộ chọn theo số biến gốc.
 
-Trên mẫu 20.000 dòng, bộ lọc ANOVA/χ² với 5 biến đạt macro F1 trung bình 0,701, Gradient Boosting với 5 biến đạt 0,725. Khi giữ toàn bộ 21 biến, điểm trung bình là 0,738. RFECV chọn lần lượt 20, 10, 21, 21 và 21 biến theo năm fold ngoài, macro F1 trung bình 0,73754. Xếp hạng ANOVA/χ² bằng log xác suất đuôi tách được bốn biến có p hiển thị bằng 0 ở fold cuối, theo thứ tự Humidity3pm, Sunshine, RainToday và Cloud3pm. Dùng cả 21 biến cho mô hình cuối. Các biểu đồ PCA, t-SNE và UMAP dùng cùng 5.000 dòng, trên biểu diễn one-hot. Hai chiều có thể làm mất thông tin hữu ích cho dự báo. Đánh giá phân loại vì thế dựa vào fold theo thời gian. [Bảng thứ hạng, đường F1 và hình chiếu](weather/03_feature_engineering_evaluation.ipynb) {cite:p}`umap2018`
+Trên mẫu 20.000 dòng, bộ lọc ANOVA/χ² với 5 biến đạt macro F1 trung bình 0,701, Gradient Boosting với 5 biến đạt 0,725. Khi giữ toàn bộ 21 biến, điểm trung bình là 0,738. RFECV chọn lần lượt 20, 10, 21, 21 và 21 biến theo năm fold ngoài, macro F1 trung bình 0,73754. Xếp hạng ANOVA/χ² bằng log xác suất đuôi tách được bốn biến có p hiển thị bằng 0 ở fold cuối, theo thứ tự Humidity3pm, Sunshine, RainToday và Cloud3pm. Giữ cả 21 biến ở đối chứng ordinal. Các biểu đồ PCA, t-SNE và UMAP dùng cùng 5.000 dòng, trên biểu diễn one-hot. Hai chiều có thể làm mất thông tin hữu ích cho dự báo. Đánh giá phân loại vì thế dựa vào fold theo thời gian. [Bảng thứ hạng, đường F1 và hình chiếu](weather/03_feature_engineering_evaluation.ipynb) {cite:p}`umap2018`
 
 Hai trục PCA đầu giải thích 41,95% phương sai. Cần 57 thành phần để giữ 95%. Trong hình chiếu hai chiều, tỷ lệ láng giềng khác lớp trong 10 điểm gần nhất lần lượt là 24,7% (PCA), 24,2% (t-SNE) và 25,8% (UMAP). Mức chồng lấp còn đáng kể trên cả ba hình.
 
@@ -53,15 +70,15 @@ Hai trục PCA đầu giải thích 41,95% phương sai. Cần 57 thành phần 
 
 | Cấu hình | Macro F1 trung bình | SD | Chênh với baseline | Số fold cao hơn | Thời gian trung bình (s) |
 |---|---:|---:|---:|---:|---:|
-| Baseline | 0,73776 | 0,02211 | 0 | 0/5 | 0,09 |
-| E1 k-NN | 0,74467 | 0,01803 | +0,00690 | 4/5 | 5,39 |
-| E2 Trung bình | 0,73722 | 0,02016 | −0,00054 | 3/5 | 0,08 |
-| E3 One-hot | 0,74362 | 0,02231 | +0,00586 | 3/5 | 0,10 |
-| E4 Robust | 0,73770 | 0,02227 | −0,00006 | 1/5 | 0,10 |
-| E5 Min-Max | 0,72901 | 0,02155 | −0,00875 | 0/5 | 0,10 |
-| E6 Quantile uniform | 0,72827 | 0,02216 | −0,00949 | 0/5 | 0,12 |
-| E7 Quantile normal | 0,73592 | 0,01674 | −0,00184 | 2/5 | 0,14 |
-| E8 k-NN + one-hot | 0,75115 | 0,01466 | +0,01339 | 4/5 | 4,95 |
+| Baseline | 0,73776 | 0,02211 | 0 | 0/5 | 0,10 |
+| E1 k-NN | 0,74467 | 0,01803 | +0,00690 | 4/5 | 7,00 |
+| E2 Trung bình | 0,73722 | 0,02016 | −0,00054 | 3/5 | 0,14 |
+| E3 One-hot | 0,74362 | 0,02231 | +0,00586 | 3/5 | 0,18 |
+| E4 Robust | 0,73770 | 0,02227 | −0,00006 | 1/5 | 0,18 |
+| E5 Min-Max | 0,72901 | 0,02155 | −0,00875 | 0/5 | 0,18 |
+| E6 Quantile uniform | 0,72827 | 0,02216 | −0,00949 | 0/5 | 0,23 |
+| E7 Quantile normal | 0,73592 | 0,01674 | −0,00184 | 2/5 | 0,26 |
+| E8 k-NN + one-hot | 0,75115 | 0,01466 | +0,01339 | 4/5 | 6,66 |
 
 E1–E7 thay một thành phần, E8 thử phối hợp. Trên biểu diễn ordinal, đổi trung vị sang k-NN cải thiện F1 dù điền trung bình tốt hơn riêng Rainfall trong thí nghiệm tái tạo. RMSE theo từng ô và khả năng dự báo nhãn đo hai mục tiêu khác nhau. Standard và Robust gần nhau, còn Min-Max và hai Quantile có F1 trung bình thấp hơn. Đối chứng chỉ dùng trường 9am/3pm và địa điểm đạt 0,71886 macro F1 so với 0,73776 của đối chứng đủ biến. Chênh lệch này không tách được đóng góp riêng của từng phép đo ngày.
 
@@ -77,16 +94,17 @@ One-hot thắng ordinal ở 3/5 fold. Binary và target chỉ tăng khoảng 0,0
 
 ### Cấu hình khóa và kỳ holdout lịch sử
 
-Quy tắc đặt trước yêu cầu tăng ít nhất 0,002 macro F1 và thắng ít nhất 3/5 fold. Khi nhiều cấu hình nằm trong 0,002 so với phương án tốt nhất, ưu tiên cấu hình đơn giản theo thứ tự trong notebook. E8 có mức tăng 0,01339, thắng 4/5 fold và có SD thấp hơn baseline. Chi phí trung bình khoảng 4,95 giây mỗi fold, so với 0,09 giây. Mức chi phí này phù hợp với thí nghiệm offline, nhưng cần đo lại nếu dùng để dự báo nhiều yêu cầu.
+Quy tắc đặt trước yêu cầu tăng ít nhất 0,002 macro F1 và thắng ít nhất 3/5 fold. Khi nhiều cấu hình nằm trong 0,002 so với phương án tốt nhất, ưu tiên cấu hình đơn giản theo thứ tự trong notebook. E8 có mức tăng 0,01339, thắng 4/5 fold và có SD thấp hơn baseline. Chi phí trung bình khoảng 6,66 giây mỗi fold, so với 0,10 giây. Mức chi phí này phù hợp với thí nghiệm offline, nhưng cần đo lại nếu dùng để dự báo nhiều yêu cầu.
 
-Khóa **k-NN k=10, one-hot, Standard Scaling cho biến số, đủ 21 thuộc tính gốc và không resampling**. Kết quả RFE trên ordinal vẫn thuộc giao thức 21 cột, chưa cho phép suy ra bộ con của 114 cột one-hot ở lần refit. Trên E8, under-sampling tăng recall CV từ 0,513 lên 0,776, giảm precision từ 0,720 xuống 0,534 và giảm macro F1 từ 0,75115 xuống 0,74595. SMOTE và ADASYN cho cùng xu hướng đánh đổi. Nội suy có thể tạo tổ hợp dummy không đại diện một trạm thật, nên hai phương pháp này là đối chứng thực nghiệm.
+Khóa **k-NN k=10, one-hot, Standard Scaling cho biến số, 20 thuộc tính gốc sau khi bỏ Rainfall và không resampling**. Trong 21 phép bỏ riêng thuộc tính, ba phương án vượt ngưỡng 0,002 macro F1 và thắng 4/5 fold. Bỏ Rainfall tăng 0,00342, bỏ WindDir3pm tăng 0,00288, bỏ WindGustDir tăng 0,00226. Chọn bỏ riêng Rainfall theo mức tăng cao nhất, đạt 0,75457 macro F1 trên CV với 20 thuộc tính. Bỏ WindGustSpeed làm giảm mạnh nhất (0,01529). So sánh này đo cả ảnh hưởng lên bước điền k-NN. Ước lượng của phương án thắng có thể lạc quan do chọn trên cùng năm fold. Trên E8 đủ 21 thuộc tính, under-sampling tăng recall CV từ 0,513 lên 0,776, giảm precision từ 0,720 xuống 0,534 và giảm macro F1 từ 0,75115 xuống 0,74595. SMOTE và ADASYN cho cùng xu hướng đánh đổi. Nội suy có thể tạo tổ hợp dummy không đại diện một trạm thật, nên hai phương pháp này là đối chứng thực nghiệm.
 
 | Cấu hình | Số chiều | Precision ngày mưa | Recall ngày mưa | Macro F1 | ROC-AUC |
 |---|---:|---:|---:|---:|---:|
 | Baseline | 21 | 0,72161 | 0,45440 | 0,72965 | 0,85105 |
-| E8 đã khóa | 114 | 0,70824 | 0,53221 | 0,75622 | 0,86680 |
+| E8 đủ 21 thuộc tính | 114 | 0,70824 | 0,53221 | 0,75622 | 0,86680 |
+| E8 bỏ Rainfall | 113 | 0,70328 | 0,53756 | 0,75679 | 0,86654 |
 
-Hai hàng dùng cùng 28.445 quan sát holdout và ngưỡng mặc định. Refit trên 113.701 dòng phát triển mất khoảng 57,82 giây với E8, so với 1,27 giây cho baseline. Phần tham chiếu k-NN giới hạn 6.000 hàng, còn classifier fit toàn bộ train đã biến đổi. Vì các fold thời gian có train chồng lấp và holdout từng được xem, các chênh lệch là bằng chứng mô tả trong nghiên cứu này. [Pipeline đã khóa và đánh giá holdout](weather/04_ablation_pipeline.ipynb)
+Cả ba cấu hình dùng cùng 28.445 quan sát holdout và ngưỡng mặc định. Khi bỏ Rainfall, macro F1 tăng từ 0,75622 lên 0,75679 và AUC giảm từ 0,86680 xuống 0,86654. RainToday vẫn giữ thông tin về việc lượng mưa vượt 1 mm. Refit trên 113.701 dòng phát triển mất khoảng 55,39 giây với E8 bỏ Rainfall, so với 1,27 giây cho baseline. Phần tham chiếu k-NN giới hạn 6.000 hàng, còn classifier fit toàn bộ train đã biến đổi. Vì các fold thời gian có train chồng lấp và holdout từng được xem, các chênh lệch là bằng chứng mô tả trong nghiên cứu này. [Pipeline đã khóa và đánh giá holdout](weather/04_ablation_pipeline.ipynb)
 
 ### Phạm vi dự báo và kiểm toán
 
@@ -103,15 +121,15 @@ Holdout từ 10/11/2015 đã được đánh giá ở các vòng trước, trong
 
 ### Chất lượng dữ liệu, độ dài và Zipf
 
-IMDb có 50.000 review tiếng Anh có nhãn, chia 25.000 train và 25.000 test, cân bằng giữa hai lớp ở mỗi split. Có 96 dòng trùng văn bản gốc trong train và 199 trong test. Sau chuẩn hóa nhẹ, hai số tăng lên 98 và 201. Có 123 văn bản chung giữa hai tập, không phát hiện khóa xung đột nhãn. Giữ các dòng trùng trong benchmark chính thức và gom khóa trùng vào cùng fold trong CV. Báo cáo thêm độ nhạy trên 24.877 dòng test không có khóa xuất hiện trong train. Văn bản gần trùng vẫn có thể tồn tại. [EDA và kiểm tra dữ liệu](imdb/04_eda.ipynb) {cite:p}`maas2011`
+IMDb có 50.000 review tiếng Anh có nhãn, chia 25.000 train và 25.000 test, cân bằng giữa hai lớp ở mỗi split. Có 96 dòng trùng văn bản gốc trong train và 199 trong test. Sau chuẩn hóa nhẹ, hai số tăng lên 98 và 201. Có 123 văn bản chung giữa hai tập, không phát hiện khóa xung đột nhãn. Giữ các dòng trùng trong benchmark chính thức và gom khóa trùng vào cùng fold trong CV. Báo cáo thêm độ nhạy trên 24.877 dòng test không có khóa xuất hiện trong train. Văn bản gần trùng vẫn có thể tồn tại. [EDA và kiểm tra dữ liệu](imdb/05_eda.ipynb) {cite:p}`maas2011`
 
 Median độ dài là 177 từ ở cả hai lớp. Mann–Whitney sau hiệu chỉnh Holm cho p = 1,00 đối với số từ và ký tự, và p ≈ 1,94 × 10⁻¹³ đối với số câu. Rank-biserial của số câu là −0,055, với median 10 ở cả hai lớp. Khác biệt thứ hạng có quy mô nhỏ và không cung cấp dấu hiệu phân loại mạnh khi xét riêng độ dài.
 
-TTR train là 0,01418 trên 84.129 type và 5.934.683 token. Khi cố định ngân sách 100.000 token, TTR mẫu lớp dương là 0,12656, còn lớp âm là 0,11937. Zipf exponent ở hạng 10–1.000 là 1,062 trên toàn train, 1,078 ở lớp âm và 1,057 ở lớp dương. Ở vùng hạng từ 10.000, exponent toàn train lên 1,812. Khoảng 40,3% type chỉ xuất hiện một lần. R² cao trong miền giữa không đủ để khẳng định luật lũy thừa trên cả dải hạng. Word cloud và bảng top từ cho thấy các từ như movie, film và good phổ biến chung, còn token br phản ánh markup. [Top từ, word clouds, TTR và đồ thị Zipf](imdb/04_eda.ipynb) {cite:p}`zipf1949`
+TTR train là 0,01418 trên 84.174 type và 5.934.549 token. Khi cố định ngân sách 100.000 token, TTR mẫu lớp dương là 0,12604, còn lớp âm là 0,11863. Zipf exponent ở hạng 10–1.000 là 1,062 trên toàn train, 1,078 ở lớp âm và 1,057 ở lớp dương. Ở vùng hạng từ 10.000, exponent toàn train lên 1,812. Khoảng 40,3% type chỉ xuất hiện một lần. R² cao trong miền giữa không đủ để khẳng định luật lũy thừa trên cả dải hạng. Word cloud và bảng top từ cho thấy các từ như movie, film và good phổ biến chung, còn token br phản ánh markup. [Top từ, word clouds, TTR và đồ thị Zipf](imdb/05_eda.ipynb) {cite:p}`zipf1949`
 
 ### Chuẩn hóa, OOV và biến đổi hình thái
 
-Lowercasing giảm vocabulary bề mặt 18,84%. Bỏ HTML làm độ dài trung bình giảm từ khoảng 239,01 xuống 234,94 token. URL và mention xuất hiện thưa. Pipeline aggressive giữ nội dung hashtag và thang điểm dạng 10/10. Kết quả Logistic Regression cho F1 dương 0,88156 với minimal và 0,88188 với aggressive. Tách contraction đạt 0,88247. Khoảng cách này nhỏ so với độ lệch chuẩn theo fold.
+Lowercasing giảm vocabulary bề mặt 18,83%. Bỏ HTML làm độ dài trung bình giảm từ khoảng 239,01 xuống 234,93 token. URL và mention xuất hiện thưa. Pipeline aggressive giữ nội dung hashtag và điểm nguyên hoặc thập phân như 10/10 và 8.5/10. Trong 120 review train có điểm dạng thập phân trên một mẫu số nguyên, cả ba cách làm sạch đều giữ trọn các điểm này thành token trước khi lọc từ hiếm. Kết quả Logistic Regression cho F1 dương 0,88160 với minimal và 0,88226 với aggressive. Tách contraction đạt 0,88259. Khoảng cách này nhỏ so với độ lệch chuẩn theo fold.
 
 | Tokenizer | Vocabulary quan sát trên train | Token trung bình trên test | OOV trên test |
 |---|---:|---:|---:|
@@ -120,9 +138,11 @@ Lowercasing giảm vocabulary bề mặt 18,84%. Bỏ HTML làm độ dài trung
 | Character | 178 | 1.271,48 | 0,00015% |
 | Byte BPE | 7.886 | 315,23 | 0,00043% |
 
-Character có tỷ lệ OOV thấp nhất theo đơn vị riêng và chuỗi dài nhất. Với Byte BPE, từ mới vẫn có thể được biểu diễn bằng mảnh byte. Vocabulary model có 8.000 mục, còn tỷ lệ OOV trong bảng dùng mục thực sự xuất hiện ở train. OOV của Punkt đo mức độ trùng nguyên câu.
+Character có tỷ lệ OOV thấp nhất theo đơn vị riêng và chuỗi dài nhất. Với Byte BPE, từ mới vẫn có thể được biểu diễn bằng mảnh byte. Vocabulary model có 8.000 mục. Có 34 occurrence thuộc token chưa xuất hiện trong chuỗi train đã mã hóa, và 0 occurrence được model mã hóa thành [UNK]. OOV của Punkt đo mức độ trùng nguyên câu.
 
-Lọc stopwords tăng F1 dương của Naive Bayes từ 0,83747 lên 0,85589. Giữ từ phủ định đạt 0,85607. no, nothing và not có MI đáng kể trong nhóm bị loại bởi danh sách chuẩn. Với Logistic Regression, Porter, Snowball và WordNet lần lượt đạt F1 dương 0,87469, 0,87368 và 0,87927, thấp hơn baseline negation-aware 0,88061. Collision rate lần lượt 42,17%, 54,78% và 17,81%. Giảm kích thước từ vựng không tự động cải thiện phân loại. [Ảnh hưởng theo bước, OOV, MI và ablation](imdb/05_cleaning_tokenization.ipynb) {cite:p}`sennrich2016`
+Lọc stopwords tăng F1 dương của Naive Bayes từ 0,83743 lên 0,85581. Giữ từ phủ định đạt 0,85600. no, nothing và not có MI đáng kể trong nhóm bị loại bởi danh sách chuẩn. Với Logistic Regression, Porter, Snowball và WordNet lần lượt đạt F1 dương 0,87480, 0,87389 và 0,87925, thấp hơn baseline negation-aware 0,88053. Collision rate lần lượt 42,15%, 54,76% và 17,80%. Giảm kích thước từ vựng không tự động cải thiện phân loại. [Ảnh hưởng theo bước, OOV, MI và ablation](imdb/06_cleaning_tokenization.ipynb) {cite:p}`sennrich2016`
+
+Với TF-IDF 1–2 và Linear SVM, macro F1 CV là 0,90558 cho minimal, 0,90638 cho expand và 0,90511 cho aggressive. Expand hơn minimal 0,00080 và thắng 3/5 fold. Theo ngưỡng 0,001 và thứ tự ưu tiên từ ít đến nhiều bước xử lý, chọn minimal.
 
 ### Biểu diễn, tách lớp và phân cụm
 
@@ -130,28 +150,69 @@ Mọi biểu diễn dùng minimal cleaning và cùng năm fold. Bảng dùng ma 
 
 | Biểu diễn | Chiều | Sparsity | OOV train / giới hạn | Label silhouette | Macro F1 CV ± SD | ROC-AUC CV | Thời gian tạo ma trận train (s) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| BoW | 37.711 | 99,63% | 1,07% OOV | 0,00762 | 0,86062 ± 0,00468 | 0,93213 | 6,33 |
-| TF-IDF unigram | 37.711 | 99,63% | 1,07% OOV | 0,00290 | 0,89434 ± 0,00516 | 0,95986 | 7,03 |
-| TF-IDF 1–2 | 40.000 | 99,38% | 4,68% OOV | 0,00198 | 0,90539 ± 0,00581 | 0,96595 | 18,23 |
-| TF-IDF 1–3 | 40.000 | 99,33% | 5,62% OOV | 0,00191 | 0,90498 ± 0,00681 | 0,96606 | 45,07 |
-| Word2Vec CBOW | 100 | 0,00% | 1,50% OOV | 0,04549 | 0,80884 ± 0,00774 | 0,88626 | 50,26 |
+| BoW | 37.721 | 99,63% | 1,07% OOV | 0,00762 | 0,86126 ± 0,00465 | 0,93252 | 3,46 |
+| TF-IDF unigram | 37.721 | 99,63% | 1,07% OOV | 0,00290 | 0,89418 ± 0,00508 | 0,95983 | 3,68 |
+| TF-IDF 1–2 | 40.000 | 99,38% | 4,69% OOV | 0,00198 | 0,90558 ± 0,00617 | 0,96593 | 12,68 |
+| TF-IDF 1–3 | 40.000 | 99,33% | 5,63% OOV | 0,00191 | 0,90458 ± 0,00670 | 0,96599 | 31,46 |
+| Word2Vec CBOW | 100 | 0,00% | 1,50% OOV | 0,04533 | 0,80772 ± 0,01027 | 0,88581 | 32,80 |
 | MiniLM | 384 | 0,58% | 41,14% vượt 256 token | 0,01881 | 0,81766 ± 0,00217 | 0,89973 | 16,76 (CUDA) |
 
-BoW chạm giới hạn vòng của bộ giải mặc định. Khi dùng bộ giải primal với cùng hàm mục tiêu, BoW hội tụ và đạt macro F1 0,86138, so với 0,86062 trong bảng. Kết luận về thứ hạng giữ nguyên.
+BoW dùng bộ giải primal với cùng hàm mục tiêu squared hinge và $C=1$. Cả năm fold hội tụ trong 737–1.282 vòng, với macro F1 trung bình 0,86126. Khi đọc thời gian fit phải tính đến lựa chọn bộ giải.
 
-Bigram nâng macro F1 trung bình khoảng 0,011 so với unigram. Từ điển giữ các cụm như not good và highly recommend, trong khi not worth watching nằm ngoài 40.000 feature của cả hai cấu hình nhiều n-gram. Trigram dùng thêm thời gian và bộ nhớ mà macro F1 tương đương. Word2Vec có ví dụ láng giềng hợp nghĩa như excellent gần outstanding, nhưng cũng có từ trái chiều xuất hiện trong ngữ cảnh tương tự. Word2Vec có label silhouette cao nhất mà F1 thấp nhất trong bảng. Silhouette đo cấu trúc khoảng cách toàn cục theo nhãn, còn bộ phân loại học hướng phân tách có giám sát. [Không gian đặc trưng và chỉ số từng fold](imdb/06_vectorization_evaluation.ipynb) {cite:p}`salton1988,mikolov2013,reimers2019`
+Bigram nâng macro F1 trung bình khoảng 0,011 so với unigram. Từ điển giữ các cụm như not good và highly recommend, trong khi not worth watching nằm ngoài 40.000 feature của cả hai cấu hình nhiều n-gram. Thêm trigram tốn thêm thời gian và làm macro F1 trung bình giảm 0,00100. Word2Vec có ví dụ láng giềng hợp nghĩa như excellent gần outstanding, nhưng cũng có từ trái chiều xuất hiện trong ngữ cảnh tương tự. Word2Vec có label silhouette cao nhất mà F1 thấp nhất trong bảng. Silhouette đo cấu trúc khoảng cách toàn cục theo nhãn, còn bộ phân loại học hướng phân tách có giám sát. [Không gian đặc trưng và chỉ số từng fold](imdb/07_vectorization_evaluation.ipynb) {cite:p}`salton1988,mikolov2013,reimers2019`
 
-Trên 2.400 cặp được đối chiếu giữa các biểu diễn, MiniLM có chênh nội lớp–chéo lớp trung bình khoảng 0,00950, lớn hơn khoảng 0,00089 của TF-IDF 1–2. MiniLM cũng có silhouette cụm 0,03039 so với 0,00234, nhưng có ARI 0,02786 và NMI 0,02106, đều thấp hơn TF-IDF (0,04221 và 0,03073). Các cụm chỉ khớp yếu với sentiment. Truncation ở 41,14% train có thể mất phần kết review và cần được xem xét khi so diễn giải. Thử chunking có thể tách tác động của giới hạn input khỏi tác động của biểu diễn trong một nghiên cứu tiếp theo.
+Trên 2.400 cặp được đối chiếu giữa các biểu diễn, MiniLM có chênh nội lớp–chéo lớp trung bình khoảng 0,00950, lớn hơn khoảng 0,00091 của TF-IDF 1–2. MiniLM cũng có silhouette cụm 0,03039 so với 0,00233, nhưng có ARI 0,02786 và NMI 0,02106, đều thấp hơn TF-IDF (0,04156 và 0,03024). Các cụm chỉ khớp yếu với sentiment. Truncation ở 41,14% train có thể mất phần kết review và cần được xem xét khi so diễn giải. Thử chunking có thể tách tác động của giới hạn input khỏi tác động của biểu diễn trong một nghiên cứu tiếp theo.
 
 ### Pipeline đã khóa và phân tích lỗi
 
-Chọn **minimal cleaning → TF-IDF unigram + bigram → Linear SVM**. Cấu hình đạt macro F1 CV cao nhất và ưu tiên 1–2 khi điểm gần 1–3. Mô hình dùng được với review mới qua pipeline scikit-learn. Độ chính xác có giám sát, chi phí vector hóa và khả năng truy vết cụm từ hỗ trợ lựa chọn.
+Chọn **minimal cleaning → TF-IDF unigram + bigram → Linear SVM**. Trong sáu biểu diễn so sánh với minimal cleaning, TF-IDF 1–2 đạt macro F1 CV cao nhất. Trong đối chứng riêng về làm sạch, expand cao hơn minimal 0,00080. Nhóm giữ minimal theo ngưỡng lựa chọn 0,001 đã đặt. Mô hình dùng được với review mới qua pipeline scikit-learn. Độ chính xác có giám sát, chi phí vector hóa và khả năng truy vết cụm từ hỗ trợ lựa chọn.
 
 | Kỳ đánh giá | Số dòng | Accuracy | Precision dương | Recall dương | Macro F1 | ROC-AUC |
 |---|---:|---:|---:|---:|---:|---:|
-| Official test | 25.000 | 0,89968 | 0,90174 | 0,89712 | 0,89968 | 0,96431 |
-| Không có khóa trùng train | 24.877 | 0,89918 | 0,90152 | 0,89689 | 0,89918 | 0,96403 |
+| Official test | 25.000 | 0,89948 | 0,90099 | 0,89760 | 0,89948 | 0,96432 |
+| Không có khóa trùng train | 24.877 | 0,89898 | 0,90076 | 0,89737 | 0,89898 | 0,96404 |
 
-Có 1.222 false positive và 1.286 false negative. Trường hợp 4192 pha trộn từ khen với mô-típ *so bad it's good*, bất đồng với nhãn âm. Trường hợp 24472 chứa nhận xét tiêu cực về một phim khác và nằm gần biên phân loại. Trường hợp 16250 mở đầu bằng tranh luận định nghĩa và là một false negative dài. Trường hợp 21980 tập trung vào giá mua, có từ kéo dài và ít câu đánh giá phim trực tiếp. Đây là các ví dụ chẩn đoán. Regex phủ định, mỉa mai và chuyển ý chỉ sàng lọc ứng viên và chưa đủ để đo nguyên nhân lỗi.
+Có 1.233 false positive và 1.280 false negative. Trường hợp 4192 pha trộn từ khen với mô-típ *so bad it's good*, bất đồng với nhãn âm. Review 5241 nằm gần biên phân loại. Người viết nhắc lại cảm giác yêu thích bộ phim lúc nhỏ trước khi chuyển sang chê phim sau lần xem lại. Trường hợp 16250 mở đầu bằng tranh luận định nghĩa và là một false negative dài. Trường hợp 21980 tập trung vào giá mua, có từ kéo dài và ít câu đánh giá phim trực tiếp. Đối chiếu theo nhãn thật cho thấy unigram OOV cao hơn ở nhóm sai trong cả hai lớp. Lớp âm có 5,52% ở nhóm sai và 4,37% ở nhóm đúng, còn lớp dương lần lượt là 5,30% và 5,03%. OOV tính từ vocabulary đã fit của chính TF-IDF 1–2. Đây là các ví dụ chẩn đoán. Regex phủ định, mỉa mai và chuyển ý chỉ sàng lọc ứng viên và chưa đủ để đo nguyên nhân lỗi.
 
-Các bước học từ vựng, IDF và Word2Vec chỉ fit trên fold train. CV gom review trùng chuẩn hóa và ước lượng hiệu năng trên dữ liệu cùng benchmark. Test phục vụ kiểm tra OOV, độ nhạy theo overlap và đánh giá pipeline đã khóa. Biểu diễn MiniLM đóng băng có thể cache độc lập theo review. Mô hình pretrained có lịch sử dữ liệu huấn luyện bên ngoài benchmark mà thí nghiệm này không kiểm toán được. Kết luận giới hạn ở review IMDb tiếng Anh và thiết kế hiện tại. [Phân cụm, test và ví dụ lỗi](imdb/06_vectorization_evaluation.ipynb)
+Các bước học từ vựng, IDF và Word2Vec chỉ fit trên fold train. CV gom review trùng chuẩn hóa và ước lượng hiệu năng trên dữ liệu cùng benchmark. Test phục vụ kiểm tra OOV, độ nhạy theo overlap và đánh giá pipeline đã khóa. Biểu diễn MiniLM đóng băng có thể cache độc lập theo review. Mô hình pretrained có lịch sử dữ liệu huấn luyện bên ngoài benchmark mà thí nghiệm này không kiểm toán được. Kết luận giới hạn ở review IMDb tiếng Anh và thiết kế hiện tại. [Phân cụm, test và ví dụ lỗi](imdb/07_vectorization_evaluation.ipynb)
+
+## Thảo luận giữa hai miền
+
+| Khía cạnh | WeatherAUS | IMDb |
+|---|---|---|
+| Chất lượng dữ liệu | Phép đo thiếu theo trạm và cực trị khí tượng | Markup, từ hiếm và review trùng |
+| Biểu diễn | Thuộc tính số và phân loại, one-hot mở rộng số chiều | Vector thưa theo từ/cụm từ và embedding dày |
+| Kiểm soát rò rỉ | Chia theo ngày, chừa thời gian cho chân trời nhãn | Gom review trùng, fit từ điển riêng trong từng fold |
+| Giảm độ phức tạp | Chọn trên ordinal và bỏ từng thuộc tính gốc trong pipeline one-hot | Giảm vocabulary qua bộ lọc, stopwords và hình thái |
+
+Cực trị có thể là dấu hiệu mưa thật, tương tự phủ định và dấu câu có thể mang sắc thái trong review. Cả hai bộ dữ liệu cho thấy tiêu chí nội tại và mục tiêu dự báo có thể dẫn đến các lựa chọn khác nhau. RMSE mô tả sai số tái tạo giá trị được che, còn silhouette mô tả cấu trúc khoảng cách. Các chỉ số này bổ sung cho kết quả CV.
+
+Dùng chênh lệch theo fold và SD để mô tả độ ổn định. Các fold chia sẻ dữ liệu huấn luyện, nên SD giữa fold có ý nghĩa mô tả. Chi phí WeatherAUS phản ánh thời gian tìm lân cận của k-NN. MiniLM chạy trên CUDA trong lần đo chính, còn các biểu diễn cổ điển chạy trên CPU. Các số giây mô tả quy trình đã chạy trên từng thiết bị.
+
+## Hai pipeline được chọn
+
+```{mermaid}
+flowchart TD
+  WA["WeatherAUS: 20 thuộc tính, bỏ Rainfall"] --> WT["Chia theo ngày và chừa khoảng đệm"]
+  WT --> WK["k-NN và Standard Scaling cho biến số"]
+  WT --> WO["Missing và one-hot cho biến phân loại"]
+  WK --> WL["Logistic Regression"]
+  WO --> WL
+  IM["IMDb: review tiếng Anh"] --> IT["Chuẩn hóa nhẹ"]
+  IT --> IF["TF-IDF unigram + bigram, fit trên train"]
+  IF --> IL["Linear SVM"]
+```
+
+## Giới hạn và hướng kiểm tra tiếp theo
+
+- WeatherAUS cần một kỳ tương lai mới cùng thời điểm phát hành từng phép đo để xác nhận hiệu năng vận hành. Mặt nạ MCAR chưa mô phỏng được thiếu dữ liệu theo trạm.
+- Với IMDb, khóa chuẩn hóa có thể bỏ sót near-duplicate. Lemmatization theo loại từ và đối chứng MiniLM chia đoạn sẽ kiểm tra riêng tác động của ngữ cảnh ngữ pháp và cắt ngắn review.
+
+## Kết luận
+
+WeatherAUS giữ lại cực trị vì IQR gắn cờ ngày mưa thường xuyên. Pipeline k-NN và one-hot giữ 20 thuộc tính, đạt macro F1 CV 0,75457. Với IMDb, đơn vị token chi phối OOV, còn unigram + bigram đem lại mức tăng có thể đo được so với unigram. Hai pipeline được chọn bằng CV và có bằng chứng riêng về chi phí, độ ổn định và phạm vi áp dụng.
+
+## Tài liệu tham khảo
+
+```{bibliography}
+```
