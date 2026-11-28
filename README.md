@@ -10,13 +10,13 @@ Khung đồ án cá nhân cho hai bài toán dự đoán mưa và phân loại c
 
 ## Cấu trúc
 
-- `book/weather/` và `book/imdb/` chứa sáu notebook. Mục lục nằm trong `book/myst.yml`.
+- `book/weather/` và `book/imdb/` chứa bảy notebook. Mục lục nằm trong `book/myst.yml`.
 - `src/preprocessing/` chứa mã Python dùng chung. Notebook import trực tiếp từ package này.
 - `data/raw/` và `data/processed/` dành cho dữ liệu cục bộ. Git bỏ qua cả hai thư mục.
 
 ## Nguồn dữ liệu
 
-- Rain in Australia gồm các quan sát theo ngày và địa điểm, với nhãn `RainTomorrow`. Khi triển khai, dùng cùng một mốc thời gian chia train/test trong cả ba chương. [Kaggle](https://www.kaggle.com/datasets/jsphyg/weather-dataset-rattle-package)
+- Rain in Australia gồm các quan sát theo ngày và địa điểm, với nhãn `RainTomorrow`. Khi triển khai, dùng cùng một mốc thời gian chia train/test trong các chương WeatherAUS. [Kaggle](https://www.kaggle.com/datasets/jsphyg/weather-dataset-rattle-package)
 - IMDb gồm 50.000 đánh giá phim có nhãn. Giữ hai tập chính thức và học từ vựng trên tập train. [Hugging Face](https://huggingface.co/datasets/stanfordnlp/imdb)
 
 ## Chạy trên Windows
@@ -37,9 +37,11 @@ Trang mở đầu sau khi build nằm ở `book/_build/html/index.html`. Để t
 
 ### Thí nghiệm WeatherAUS
 
-Chương 01 kiểm tra điều kiện đề bài, phân phối, tương quan và MCAR. Chương 02 so sánh điền khuyết, ngoại lai và scaling. Chương 03 đánh giá mã hóa, lựa chọn đặc trưng, giảm chiều và tái cân bằng. Các tham số chia mẫu chính nằm trong `src/preprocessing/config.py`. Máy thực nghiệm có khoảng 16 GB RAM, 16 luồng logic. Kernel giới hạn BLAS ở một luồng để tránh song song lồng nhau.
+Chương 01 kiểm tra điều kiện đề bài, phân phối, tương quan và MCAR. Chương 02 so sánh điền khuyết, ngoại lai và scaling. Chương 03 phân tích VIF, lựa chọn đặc trưng, giảm chiều và đối chứng tái cân bằng trên ordinal. Chương 04 so sánh ablation và năm encoder, khóa cấu hình bằng CV rồi đánh giá holdout lịch sử. Chạy cả bốn chương WeatherAUS bằng wildcard ở trên; k-NN và giảm chiều là các phần tốn thời gian nhất. Các tham số chia mẫu chính nằm trong `src/preprocessing/config.py`. Máy thực nghiệm có khoảng 16 GB RAM, 16 luồng logic. Kernel giới hạn BLAS ở một luồng để tránh song song lồng nhau.
 
 Chỉ dùng tập phát triển để chọn phương pháp. Các fold cách nhau tối thiểu một ngày trống; mọi dòng cùng ngày ở cùng phía. Các mẫu ngẫu nhiên đều có seed 42, được sắp lại theo ngày. Kết quả trên mẫu có sai số lấy mẫu và có thể khác kết quả dùng toàn bộ trạm/ngày.
+
+Chương 04 giới hạn k-NN ở tối đa 6.000 hàng tham chiếu từ train trong mỗi lần fit. Giới hạn này giữ nguyên số dòng chấm điểm và áp dụng cả khi refit. Holdout lịch sử đã được xem ở các vòng trước. Các điểm trên đó dùng để đối chiếu sau khi khóa cấu hình bằng CV. Bài toán đầy đủ là đánh giá hồi cứu trên bản ghi ngày đã tổng hợp.
 
 UMAP được chính đề bài nêu cho tập lớn, nhưng danh sách thư viện chung không liệt kê thư viện triển khai riêng. Dự án dùng `umap-learn` chỉ cho biểu đồ được yêu cầu; `numba` là phụ thuộc tính toán của nó. Binary Encoding và kiểm định Little được viết bằng NumPy/SciPy. Quy trình tải CSV dùng thư viện chuẩn Python. Phiên bản các phụ thuộc trực tiếp nằm trong `requirements.txt`.
 
