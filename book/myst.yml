@@ -1,0 +1,19 @@
+version: 1
+project:
+  id: 355178a7-acee-44f9-98b1-e1c3388ab169
+  title: Tiền xử lý Rain in Australia và IMDb
+  toc:
+    - file: index.md
+    - title: Rain in Australia
+      children:
+        - file: weather/01_eda.ipynb
+        - file: weather/02_imputation_outliers_scaling.ipynb
+        - file: weather/03_encoding_feature_selection.ipynb
+    - title: IMDb
+      children:
+        - file: imdb/04_eda.ipynb
+        - file: imdb/05_cleaning_tokenization.ipynb
+        - file: imdb/06_vectorization_evaluation.ipynb
+    - file: report.md
+site:
+  template: https://github.com/jupyter-book/myst-theme/releases/download/myst-to-react%401.4.1/book-theme.zip

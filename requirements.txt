@@ -1,0 +1,4 @@
+-e .
+jupyter-book==2.0.0
+nbconvert==7.16.6
+ipykernel==6.29.5
