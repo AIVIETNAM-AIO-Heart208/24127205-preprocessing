@@ -33,8 +33,16 @@ cd book
 jupyter book build --html
 ```
 
-Trang mở đầu sau khi build nằm ở `book/_build/html/index.html`. Hiện các notebook chứa đề cương và ô kiểm tra import. Bổ sung mã tải dữ liệu, thí nghiệm và diễn giải vào từng chương khi thực hiện đồ án.
+Trang mở đầu sau khi build nằm ở `book/_build/html/index.html`. Để tái lập riêng phần A, chạy lệnh nbconvert phía trên với `book/weather/*.ipynb`. Lần đầu cần mạng để tải CSV công khai từ Kaggle. Chương 01 in SHA-256 để đối chiếu phiên bản. Các chương tải dữ liệu độc lập thông qua package cài editable. Kết quả và hình nằm trong output notebook.
+
+### Thí nghiệm WeatherAUS
+
+Chương 01 kiểm tra điều kiện đề bài, phân phối, tương quan và MCAR. Chương 02 so sánh điền khuyết, ngoại lai và scaling. Chương 03 đánh giá mã hóa, lựa chọn đặc trưng, giảm chiều và tái cân bằng. Các tham số chia mẫu chính nằm trong `src/preprocessing/config.py`. Máy thực nghiệm có khoảng 16 GB RAM, 16 luồng logic. Kernel giới hạn BLAS ở một luồng để tránh song song lồng nhau.
+
+Chỉ dùng tập phát triển để chọn phương pháp. Các fold cách nhau tối thiểu một ngày trống; mọi dòng cùng ngày ở cùng phía. Các mẫu ngẫu nhiên đều có seed 42, được sắp lại theo ngày. Kết quả trên mẫu có sai số lấy mẫu và có thể khác kết quả dùng toàn bộ trạm/ngày.
+
+UMAP được chính đề bài nêu cho tập lớn, nhưng danh sách thư viện chung không liệt kê thư viện triển khai riêng. Dự án dùng `umap-learn` chỉ cho biểu đồ được yêu cầu; `numba` là phụ thuộc tính toán của nó. Binary Encoding và kiểm định Little được viết bằng NumPy/SciPy. Quy trình tải CSV dùng thư viện chuẩn Python. Phiên bản các phụ thuộc trực tiếp nằm trong `requirements.txt`.
 
 ## Xuất bản
 
-Trong Settings → Pages của repo GitHub cá nhân, chọn GitHub Actions. Khi có push lên `main`, workflow chạy từng notebook bằng kernel mới, build HTML rồi triển khai book.
+Trong Settings → Pages của repo GitHub cá nhân, chọn GitHub Actions. Khi có push lên `main`, workflow build HTML từ output đã lưu rồi triển khai book. Chạy lại notebook tại máy khi thay đổi dữ liệu, mã hoặc cấu hình thí nghiệm.
