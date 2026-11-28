@@ -45,6 +45,17 @@ Chương 04 giới hạn k-NN ở tối đa 6.000 hàng tham chiếu từ train 
 
 UMAP được chính đề bài nêu cho tập lớn, nhưng danh sách thư viện chung không liệt kê thư viện triển khai riêng. Dự án dùng `umap-learn` chỉ cho biểu đồ được yêu cầu; `numba` là phụ thuộc tính toán của nó. Binary Encoding và kiểm định Little được viết bằng NumPy/SciPy. Quy trình tải CSV dùng thư viện chuẩn Python. Phiên bản các phụ thuộc trực tiếp nằm trong `requirements.txt`.
 
-## Xuất bản
+## Tái lập phần IMDb
+
+Chương 04 phân tích độ dài, độ phong phú từ vựng và Zipf. Chương 05 đánh giá chuẩn hóa, OOV trên test chính thức, stopwords và biến đổi hình thái. Chương 06 so sánh sáu biểu diễn, K-Means, Linear SVM và pipeline cuối. Tải corpus và trọng số theo revision cố định. NLTK lấy Punkt và WordNet trong lần chạy đầu. Corpus, tài nguyên NLP và embedding được cache bên dưới `data/`.
+
+```powershell
+python -m pytest -q
+jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 book/imdb/*.ipynb
+```
+
+Các thí nghiệm chính dùng đủ 25.000 review train, năm fold phân tầng theo nhóm review trùng và 25.000 review test. MiniLM dùng CUDA nếu có, còn CPU chạy lâu hơn. Trên môi trường CUDA 12.8 tương thích, có thể cài wheel từ `https://download.pytorch.org/whl/cu128` trước khi cài requirements. Book build từ output notebook đã lưu.
+
+## GitHub Pages
 
 Trong Settings → Pages của repo GitHub cá nhân, chọn GitHub Actions. Khi có push lên `main`, workflow build HTML từ output đã lưu rồi triển khai book. Chạy lại notebook tại máy khi thay đổi dữ liệu, mã hoặc cấu hình thí nghiệm.

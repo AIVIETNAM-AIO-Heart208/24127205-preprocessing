@@ -1,6 +1,6 @@
 # Báo cáo so sánh và kết luận
 
-Sau khi chạy các thí nghiệm, tổng hợp phương pháp điền khuyết theo RMSE từng biến, lựa chọn đặc trưng theo F1 và các bước xử lý văn bản ảnh hưởng lớn nhất đến phân loại cảm xúc. Dẫn lại bảng kết quả ở chương tương ứng.
+Báo cáo tổng hợp các đối chứng tiền xử lý và kết quả đánh giá của WeatherAUS và IMDb.
 
 ## WeatherAUS
 
@@ -97,3 +97,61 @@ BOM công bố các cửa sổ quan trắc khác nhau cho ngày ghi nhận. Nắ
 Các mô hình chọn bằng CV chỉ fit biến đổi trên train của từng fold. Target encoding dùng nhãn những block trước đã qua khoảng trống một ngày, với prior 0,5 cho block đầu. PCA, t-SNE và UMAP chỉ dùng tập phát triển cho phân tích khám phá. SMOTE, ADASYN và under-sampling chỉ tác động vào ma trận train. Các phép kiểm tra trong Chương 04 đối chiếu khoảng trống, khóa trạm/ngày, số dòng và hành vi encoder khi thay đổi nhãn validation hoặc nhãn ở block tương lai.
 
 Holdout từ 10/11/2015 đã được đánh giá ở các vòng trước, trong đó có lần sửa scaling. Đây là kỳ lịch sử đã quan sát. Điểm của lần chạy này có giá trị đối chiếu và cần dữ liệu thực sự mới để xác nhận khả năng tổng quát độc lập. Nếu dùng để dự báo vận hành, cần kiểm tra thời điểm phát hành mỗi biến và khả năng cửa sổ đo giao với khoảng nhãn mưa. [Kiểm toán và kết quả holdout](weather/04_ablation_pipeline.ipynb)
+
+
+## IMDb
+
+### Chất lượng dữ liệu, độ dài và Zipf
+
+IMDb có 50.000 review tiếng Anh có nhãn, chia 25.000 train và 25.000 test, cân bằng giữa hai lớp ở mỗi split. Có 96 dòng trùng văn bản gốc trong train và 199 trong test. Sau chuẩn hóa nhẹ, hai số tăng lên 98 và 201. Có 123 văn bản chung giữa hai tập, không phát hiện khóa xung đột nhãn. Giữ các dòng trùng trong benchmark chính thức và gom khóa trùng vào cùng fold trong CV. Báo cáo thêm độ nhạy trên 24.877 dòng test không có khóa xuất hiện trong train. Văn bản gần trùng vẫn có thể tồn tại. [EDA và kiểm tra dữ liệu](imdb/04_eda.ipynb) {cite:p}`maas2011`
+
+Median độ dài là 177 từ ở cả hai lớp. Mann–Whitney sau hiệu chỉnh Holm cho p = 1,00 đối với số từ và ký tự, và p ≈ 1,94 × 10⁻¹³ đối với số câu. Rank-biserial của số câu là −0,055, với median 10 ở cả hai lớp. Khác biệt thứ hạng có quy mô nhỏ và không cung cấp dấu hiệu phân loại mạnh khi xét riêng độ dài.
+
+TTR train là 0,01418 trên 84.129 type và 5.934.683 token. Khi cố định ngân sách 100.000 token, TTR mẫu lớp dương là 0,12656, còn lớp âm là 0,11937. Zipf exponent ở hạng 10–1.000 là 1,062 trên toàn train, 1,078 ở lớp âm và 1,057 ở lớp dương. Ở vùng hạng từ 10.000, exponent toàn train lên 1,812. Khoảng 40,3% type chỉ xuất hiện một lần. R² cao trong miền giữa không đủ để khẳng định luật lũy thừa trên cả dải hạng. Word cloud và bảng top từ cho thấy các từ như movie, film và good phổ biến chung, còn token br phản ánh markup. [Top từ, word clouds, TTR và đồ thị Zipf](imdb/04_eda.ipynb) {cite:p}`zipf1949`
+
+### Chuẩn hóa, OOV và biến đổi hình thái
+
+Lowercasing giảm vocabulary bề mặt 18,84%. Bỏ HTML làm độ dài trung bình giảm từ khoảng 239,01 xuống 234,94 token. URL và mention xuất hiện thưa. Pipeline aggressive giữ nội dung hashtag và thang điểm dạng 10/10. Kết quả Logistic Regression cho F1 dương 0,88156 với minimal và 0,88188 với aggressive. Tách contraction đạt 0,88247. Khoảng cách này nhỏ so với độ lệch chuẩn theo fold.
+
+| Tokenizer | Vocabulary quan sát trên train | Token trung bình trên test | OOV trên test |
+|---|---:|---:|---:|
+| Treebank word | 150.548 | 251,84 | 1,7209% |
+| Punkt sentence | 302.641 | 12,21 | 96,7135% |
+| Character | 178 | 1.271,48 | 0,00015% |
+| Byte BPE | 7.886 | 315,23 | 0,00043% |
+
+Character có tỷ lệ OOV thấp nhất theo đơn vị riêng và chuỗi dài nhất. Với Byte BPE, từ mới vẫn có thể được biểu diễn bằng mảnh byte. Vocabulary model có 8.000 mục, còn tỷ lệ OOV trong bảng dùng mục thực sự xuất hiện ở train. OOV của Punkt đo mức độ trùng nguyên câu.
+
+Lọc stopwords tăng F1 dương của Naive Bayes từ 0,83747 lên 0,85589. Giữ từ phủ định đạt 0,85607. no, nothing và not có MI đáng kể trong nhóm bị loại bởi danh sách chuẩn. Với Logistic Regression, Porter, Snowball và WordNet lần lượt đạt F1 dương 0,87469, 0,87368 và 0,87927, thấp hơn baseline negation-aware 0,88061. Collision rate lần lượt 42,17%, 54,78% và 17,81%. Giảm kích thước từ vựng không tự động cải thiện phân loại. [Ảnh hưởng theo bước, OOV, MI và ablation](imdb/05_cleaning_tokenization.ipynb) {cite:p}`sennrich2016`
+
+### Biểu diễn, tách lớp và phân cụm
+
+Mọi biểu diễn dùng minimal cleaning và cùng năm fold. Bảng dùng ma trận fit toàn train để đo độ thưa, số chiều và chi phí tạo feature. OOV là tỷ lệ **unigram train** bị loại khỏi vocabulary, không phải OOV test của tokenizer. MiniLM dùng subword nên thay bằng tỷ lệ review vượt giới hạn token. Macro F1 được tính từ dự đoán của Linear SVM fit riêng trong từng fold.
+
+| Biểu diễn | Chiều | Sparsity | OOV train / giới hạn | Label silhouette | Macro F1 CV ± SD | ROC-AUC CV | Thời gian tạo ma trận train (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BoW | 37.711 | 99,63% | 1,07% OOV | 0,00762 | 0,86062 ± 0,00468 | 0,93213 | 6,33 |
+| TF-IDF unigram | 37.711 | 99,63% | 1,07% OOV | 0,00290 | 0,89434 ± 0,00516 | 0,95986 | 7,03 |
+| TF-IDF 1–2 | 40.000 | 99,38% | 4,68% OOV | 0,00198 | 0,90539 ± 0,00581 | 0,96595 | 18,23 |
+| TF-IDF 1–3 | 40.000 | 99,33% | 5,62% OOV | 0,00191 | 0,90498 ± 0,00681 | 0,96606 | 45,07 |
+| Word2Vec CBOW | 100 | 0,00% | 1,50% OOV | 0,04549 | 0,80884 ± 0,00774 | 0,88626 | 50,26 |
+| MiniLM | 384 | 0,58% | 41,14% vượt 256 token | 0,01881 | 0,81766 ± 0,00217 | 0,89973 | 16,76 (CUDA) |
+
+BoW chạm giới hạn vòng của bộ giải mặc định. Khi dùng bộ giải primal với cùng hàm mục tiêu, BoW hội tụ và đạt macro F1 0,86138, so với 0,86062 trong bảng. Kết luận về thứ hạng giữ nguyên.
+
+Bigram nâng macro F1 trung bình khoảng 0,011 so với unigram. Từ điển giữ các cụm như not good và highly recommend, trong khi not worth watching nằm ngoài 40.000 feature của cả hai cấu hình nhiều n-gram. Trigram dùng thêm thời gian và bộ nhớ mà macro F1 tương đương. Word2Vec có ví dụ láng giềng hợp nghĩa như excellent gần outstanding, nhưng cũng có từ trái chiều xuất hiện trong ngữ cảnh tương tự. Word2Vec có label silhouette cao nhất mà F1 thấp nhất trong bảng. Silhouette đo cấu trúc khoảng cách toàn cục theo nhãn, còn bộ phân loại học hướng phân tách có giám sát. [Không gian đặc trưng và chỉ số từng fold](imdb/06_vectorization_evaluation.ipynb) {cite:p}`salton1988,mikolov2013,reimers2019`
+
+Trên 2.400 cặp được đối chiếu giữa các biểu diễn, MiniLM có chênh nội lớp–chéo lớp trung bình khoảng 0,00950, lớn hơn khoảng 0,00089 của TF-IDF 1–2. MiniLM cũng có silhouette cụm 0,03039 so với 0,00234, nhưng có ARI 0,02786 và NMI 0,02106, đều thấp hơn TF-IDF (0,04221 và 0,03073). Các cụm chỉ khớp yếu với sentiment. Truncation ở 41,14% train có thể mất phần kết review và cần được xem xét khi so diễn giải. Thử chunking có thể tách tác động của giới hạn input khỏi tác động của biểu diễn trong một nghiên cứu tiếp theo.
+
+### Pipeline đã khóa và phân tích lỗi
+
+Chọn **minimal cleaning → TF-IDF unigram + bigram → Linear SVM**. Cấu hình đạt macro F1 CV cao nhất và ưu tiên 1–2 khi điểm gần 1–3. Mô hình dùng được với review mới qua pipeline scikit-learn. Độ chính xác có giám sát, chi phí vector hóa và khả năng truy vết cụm từ hỗ trợ lựa chọn.
+
+| Kỳ đánh giá | Số dòng | Accuracy | Precision dương | Recall dương | Macro F1 | ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| Official test | 25.000 | 0,89968 | 0,90174 | 0,89712 | 0,89968 | 0,96431 |
+| Không có khóa trùng train | 24.877 | 0,89918 | 0,90152 | 0,89689 | 0,89918 | 0,96403 |
+
+Có 1.222 false positive và 1.286 false negative. Trường hợp 4192 pha trộn từ khen với mô-típ *so bad it's good*, bất đồng với nhãn âm. Trường hợp 24472 chứa nhận xét tiêu cực về một phim khác và nằm gần biên phân loại. Trường hợp 16250 mở đầu bằng tranh luận định nghĩa và là một false negative dài. Trường hợp 21980 tập trung vào giá mua, có từ kéo dài và ít câu đánh giá phim trực tiếp. Đây là các ví dụ chẩn đoán. Regex phủ định, mỉa mai và chuyển ý chỉ sàng lọc ứng viên và chưa đủ để đo nguyên nhân lỗi.
+
+Các bước học từ vựng, IDF và Word2Vec chỉ fit trên fold train. CV gom review trùng chuẩn hóa và ước lượng hiệu năng trên dữ liệu cùng benchmark. Test phục vụ kiểm tra OOV, độ nhạy theo overlap và đánh giá pipeline đã khóa. Biểu diễn MiniLM đóng băng có thể cache độc lập theo review. Mô hình pretrained có lịch sử dữ liệu huấn luyện bên ngoài benchmark mà thí nghiệm này không kiểm toán được. Kết luận giới hạn ở review IMDb tiếng Anh và thiết kế hiện tại. [Phân cụm, test và ví dụ lỗi](imdb/06_vectorization_evaluation.ipynb)
