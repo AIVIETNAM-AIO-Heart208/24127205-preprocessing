@@ -2,6 +2,8 @@
 
 **Nguyễn Văn Minh** · MSSV 24127205
 
+[Mã nguồn và hướng dẫn chạy](https://github.com/AIVIETNAM-AIO-Heart208/24127205-preprocessing#readme)
+
 Đồ án môn **Khai phá dữ liệu** đo tác động của tiền xử lý lên hai bài toán. WeatherAUS khảo sát giá trị thiếu, ngoại lai và thuộc tính để dự báo nhãn mưa ngày kế tiếp từ hồ sơ ngày đã tổng hợp. IMDb khảo sát chuẩn hóa, biểu diễn và phân loại cảm xúc.
 
 | Bộ dữ liệu | Quy mô | Thiết kế đánh giá |
