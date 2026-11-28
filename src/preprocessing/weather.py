@@ -5,14 +5,20 @@ import pandas as pd
 from scipy import stats
 from scipy.integrate import quad
 from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
-from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import (
+    MinMaxScaler,
+    OneHotEncoder,
+    OrdinalEncoder,
+    QuantileTransformer,
+    RobustScaler,
+    StandardScaler,
+)
+from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.feature_selection import f_classif, mutual_info_classif, RFE
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
-from sklearn.pipeline import make_pipeline
-from .config import RANDOM_STATE, TARGET_SMOOTHING
+from .config import KNN_REFERENCE_N, RANDOM_STATE, TARGET_SMOOTHING
 from .data import expanding
 
 
@@ -78,17 +84,39 @@ def little_mcar(frame, tolerance=1e-7, max_iter=500):
 class WeatherEncoder(BaseEstimator, TransformerMixin):
     """Numeric median and scale plus a train-fitted categorical representation."""
 
-    def __init__(self, method="ordinal"):
+    def __init__(self, method="ordinal", imputation="median", scaling="standard"):
         self.method = method
+        self.imputation = imputation
+        self.scaling = scaling
 
     def fit(self, X, y=None):
         if self.method not in {"onehot", "ordinal", "frequency", "binary", "target"}:
             raise ValueError(f"Unknown encoding method: {self.method}")
         self.numeric_ = X.select_dtypes("number").columns.tolist()
         self.cats_ = [c for c in X if c not in self.numeric_ + ["Date"]]
-        self.numeric_pipe_ = make_pipeline(
-            SimpleImputer(strategy="median"), StandardScaler()
-        ).fit(X[self.numeric_])
+        numeric = X[self.numeric_]
+        if self.imputation == "knn":
+            self.distance_scaler_ = StandardScaler().fit(numeric)
+            reference = numeric.sample(
+                n=min(KNN_REFERENCE_N, len(numeric)), random_state=RANDOM_STATE
+            )
+            self.imputer_ = KNNImputer(n_neighbors=10).fit(
+                self.distance_scaler_.transform(reference)
+            )
+        else:
+            self.imputer_ = SimpleImputer(strategy=self.imputation).fit(numeric)
+        scalers = {
+            "standard": StandardScaler(),
+            "robust": RobustScaler(),
+            "minmax": MinMaxScaler(),
+            **{
+                kind: QuantileTransformer(
+                    output_distribution=kind, random_state=RANDOM_STATE
+                )
+                for kind in ("uniform", "normal")
+            },
+        }
+        self.numeric_scaler_ = scalers[self.scaling].fit(self.impute_numeric(numeric))
         cat = X[self.cats_].fillna("Missing")
         self.ordinal_ = OrdinalEncoder(
             handle_unknown="use_encoded_value", unknown_value=-1
@@ -126,8 +154,15 @@ class WeatherEncoder(BaseEstimator, TransformerMixin):
                 )
         return self
 
-    def transform(self, X):
-        cat = X[self.cats_].fillna("Missing")
+    def impute_numeric(self, numeric):
+        if self.imputation == "knn":
+            standardized = self.distance_scaler_.transform(numeric)
+            return self.distance_scaler_.inverse_transform(
+                self.imputer_.transform(standardized)
+            )
+        return self.imputer_.transform(numeric)
+
+    def encode_categories(self, cat):
         if self.method == "onehot":
             values = self.onehot_.transform(cat)
         elif self.method in {"ordinal", "binary"}:
@@ -146,20 +181,39 @@ class WeatherEncoder(BaseEstimator, TransformerMixin):
             values = np.column_stack(
                 [cat[c].map(self.maps_[c]).fillna(fallback) for c in self.cats_]
             )
-        return np.column_stack([self.numeric_pipe_.transform(X[self.numeric_]), values])
+        return values
+
+    def temporal_categories(self, X, y):
+        values = np.full((len(X), len(self.cats_)), 0.5)
+        cat = X[self.cats_].fillna("Missing")
+        labels = np.asarray(y)
+        for train, valid in expanding(X.Date):
+            historical = cat.iloc[train]
+            prior = labels[train].mean()
+            for j, col in enumerate(self.cats_):
+                summary = (
+                    pd.Series(labels[train], index=historical.index)
+                    .groupby(historical[col])
+                    .agg(["sum", "count"])
+                )
+                mapping = (summary["sum"] + TARGET_SMOOTHING * prior) / (
+                    summary["count"] + TARGET_SMOOTHING
+                )
+                values[valid, j] = cat[col].iloc[valid].map(mapping).fillna(prior)
+        return values
+
+    def combine(self, X, values):
+        numeric = self.numeric_scaler_.transform(self.impute_numeric(X[self.numeric_]))
+        return np.column_stack([numeric, values])
+
+    def transform(self, X):
+        return self.combine(X, self.encode_categories(X[self.cats_].fillna("Missing")))
 
     def fit_transform(self, X, y=None, **kwargs):
         self.fit(X, y)
-        result = self.transform(X)
         if self.method == "target":
-            offset = len(self.numeric_)
-            result[:, offset:] = 0.5
-            for train, valid in expanding(X.Date):
-                encoder = WeatherEncoder("target").fit(
-                    X.iloc[train], np.asarray(y)[train]
-                )
-                result[valid, offset:] = encoder.transform(X.iloc[valid])[:, offset:]
-        return result
+            return self.combine(X, self.temporal_categories(X, y))
+        return self.transform(X)
 
 
 def log_tail(statistic, p, distribution):
@@ -169,7 +223,9 @@ def log_tail(statistic, p, distribution):
     at_stat = distribution.logpdf(statistic)
     area, error = quad(
         lambda offset: np.exp(distribution.logpdf(statistic + offset) - at_stat),
-        0, np.inf, epsabs=1e-10,
+        0,
+        np.inf,
+        epsabs=1e-10,
     )
     if area <= 0 or error > 1e-7 * area:
         raise ArithmeticError("Tail integration did not reach tolerance")
@@ -185,7 +241,10 @@ def feature_ranks(X, y, names, numeric):
         for j in range(n, X.shape[1])
     ]
     stats_table = pd.DataFrame(
-        {"score": list(f) + [s for s, p, df in chi], "p": list(fp) + [p for s, p, df in chi]},
+        {
+            "score": list(f) + [s for s, p, df in chi],
+            "p": list(fp) + [p for s, p, df in chi],
+        },
         index=names,
     )
     # Compare significance across tests with different degrees of freedom.
@@ -199,7 +258,10 @@ def feature_ranks(X, y, names, numeric):
     for j in range(n, X.shape[1]):
         mi_input[:, j] = np.unique(X[:, j], return_inverse=True)[1]
     mi = mutual_info_classif(
-        mi_input, y, discrete_features=np.arange(X.shape[1]) >= n, random_state=RANDOM_STATE
+        mi_input,
+        y,
+        discrete_features=np.arange(X.shape[1]) >= n,
+        random_state=RANDOM_STATE,
     )
     models = {
         "RF": RandomForestClassifier(

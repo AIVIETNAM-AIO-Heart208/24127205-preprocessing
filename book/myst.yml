@@ -9,6 +9,7 @@ project:
         - file: weather/01_eda.ipynb
         - file: weather/02_imputation_outliers_scaling.ipynb
         - file: weather/03_feature_engineering_evaluation.ipynb
+        - file: weather/04_ablation_pipeline.ipynb
     - title: IMDb
       children:
         - file: imdb/04_eda.ipynb
