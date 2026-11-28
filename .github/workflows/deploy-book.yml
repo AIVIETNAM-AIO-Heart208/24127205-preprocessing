@@ -24,7 +24,26 @@ jobs:
           node-version: '22'
       - run: python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -r requirements.txt
+      - run: python -m ruff check src tests
+      - run: python -m ruff format --check src tests
       - run: python -m pytest -q
+      - name: Validate saved notebook outputs
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import nbformat
+
+          notebooks = sorted(Path("book").glob("*/*.ipynb"))
+          assert notebooks, "No notebook sources found"
+          for path in notebooks:
+              doc = nbformat.read(path, as_version=4)
+              nbformat.validate(doc)
+              for cell in (cell for cell in doc.cells if cell.cell_type == "code"):
+                  compile(cell.source, str(path), "exec")
+                  assert cell.execution_count is not None, f"Unexecuted cell in {path}"
+                  assert all(o.output_type != "error" for o in cell.outputs), path
+          PY
       - id: pages
         uses: actions/configure-pages@v5
       - run: jupyter book build --html
