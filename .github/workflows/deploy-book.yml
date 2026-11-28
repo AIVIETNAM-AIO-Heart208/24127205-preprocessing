@@ -23,8 +23,6 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install -r requirements.txt
-      - run: python -m ipykernel install --sys-prefix --name python3
-      - run: jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1800 book/weather/*.ipynb book/imdb/*.ipynb
       - id: pages
         uses: actions/configure-pages@v5
       - run: jupyter book build --html

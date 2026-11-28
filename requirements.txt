@@ -2,3 +2,13 @@
 jupyter-book==2.0.0
 nbconvert==7.16.6
 ipykernel==6.29.5
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.13.1
+scikit-learn==1.5.2
+matplotlib==3.9.4
+seaborn==0.13.2
+missingno==0.5.2
+imbalanced-learn==0.12.4
+umap-learn==0.5.7
+numba==0.61.2
