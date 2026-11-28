@@ -5,6 +5,11 @@ import pandas as pd
 from scipy import stats
 from scipy.integrate import quad
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.feature_selection import RFE, f_classif, mutual_info_classif
+from sklearn.impute import KNNImputer, SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score
 from sklearn.preprocessing import (
     MinMaxScaler,
     OneHotEncoder,
@@ -13,24 +18,33 @@ from sklearn.preprocessing import (
     RobustScaler,
     StandardScaler,
 )
-from sklearn.impute import KNNImputer, SimpleImputer
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.feature_selection import f_classif, mutual_info_classif, RFE
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import f1_score
+
 from .config import KNN_REFERENCE_N, RANDOM_STATE, TARGET_SMOOTHING
 from .data import expanding
-
 
 TARGET = "RainTomorrow"
 DATE_COLUMN = "Date"
 
 
-def little_mcar(frame, tolerance=1e-7, max_iter=500):
-    """Normal-model ML via grouped conditional first and second moments."""
-    values = ((frame - frame.mean()) / frame.std(ddof=0)).dropna(how="all").to_numpy()
+def little_mcar(
+    frame: pd.DataFrame, tolerance: float = 1e-7, max_iter: int = 500
+) -> dict:
+    """Fit a Gaussian mean and covariance by EM, then compare missingness patterns.
+
+    Each supplied column must contain variation among observed values. Entirely
+    missing rows supply no moments. The nominal chi-square reference assumes
+    independent rows and a correctly specified normal model.
+    """
+    scale = frame.std(ddof=0)
+    if frame.empty or scale.isna().any() or (scale <= 0).any():
+        raise ValueError(
+            "Little's MCAR test requires observed variation in every column"
+        )
+    values = ((frame - frame.mean()) / scale).dropna(how="all").to_numpy()
     n, p = values.shape
     patterns, groups = np.unique(~np.isnan(values), axis=0, return_inverse=True)
+    if patterns.sum() <= p:
+        raise ValueError("Missingness patterns provide no test degrees of freedom")
     moments = []
     for i, pattern in enumerate(patterns):
         observed = np.flatnonzero(pattern)
@@ -68,28 +82,28 @@ def little_mcar(frame, tolerance=1e-7, max_iter=500):
         d = avg - mu[obs]
         statistic += count * d @ np.linalg.solve(covariance[np.ix_(obs, obs)], d)
     df = sum(len(obs) for obs, *_ in moments) - p
-    return dict(
-        statistic=statistic,
-        df=df,
-        p_value=stats.chi2.sf(statistic, df),
-        iterations=iteration,
-        max_change=delta,
-        records=n,
-        patterns=len(patterns),
-        smallest_pattern=min(g[1] for g in moments),
-        condition=np.linalg.cond(covariance),
-    )
+    return {
+        "statistic": statistic,
+        "df": df,
+        "p_value": stats.chi2.sf(statistic, df),
+        "iterations": iteration,
+        "max_change": delta,
+        "records": n,
+        "patterns": len(patterns),
+        "smallest_pattern": min(g[1] for g in moments),
+        "condition": np.linalg.cond(covariance),
+    }
 
 
 class WeatherEncoder(BaseEstimator, TransformerMixin):
-    """Numeric median and scale plus a train-fitted categorical representation."""
+    """Fit numeric imputation and scaling with a train-fitted category representation."""
 
     def __init__(self, method="ordinal", imputation="median", scaling="standard"):
         self.method = method
         self.imputation = imputation
         self.scaling = scaling
 
-    def fit(self, X, y=None):
+    def fit(self, X: pd.DataFrame, y=None) -> "WeatherEncoder":
         if self.method not in {"onehot", "ordinal", "frequency", "binary", "target"}:
             raise ValueError(f"Unknown encoding method: {self.method}")
         self.numeric_ = X.select_dtypes("number").columns.tolist()
@@ -183,7 +197,8 @@ class WeatherEncoder(BaseEstimator, TransformerMixin):
             )
         return values
 
-    def temporal_categories(self, X, y):
+    def temporal_categories(self, X: pd.DataFrame, y) -> np.ndarray:
+        """Encode each training block from labels before its temporal embargo."""
         values = np.full((len(X), len(self.cats_)), 0.5)
         cat = X[self.cats_].fillna("Missing")
         labels = np.asarray(y)

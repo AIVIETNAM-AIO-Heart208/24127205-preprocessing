@@ -30,18 +30,35 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.svm import LinearSVC
 
-from .config import DATA_DIR, RANDOM_STATE
+from .config import (
+    CV_FOLDS,
+    DATA_DIR,
+    IMDB_MAX_FEATURES,
+    IMDB_MIN_DF,
+    IMDB_SVM_C,
+    IMDB_SVM_MAX_ITER,
+    MINILM_CPU_BATCH_SIZE,
+    MINILM_CUDA_BATCH_SIZE,
+    RANDOM_STATE,
+    WORD2VEC_DIMENSIONS,
+    WORD2VEC_EPOCHS,
+    WORD2VEC_MIN_COUNT,
+    WORD2VEC_WINDOW,
+)
 
 LABELED_SPLITS = ("train", "test")
 MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
 MODEL_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
-WORD_PATTERN = r"(?u)\b\w+(?:['’/]\w+)*\b|[!?]"
+DECIMAL_RATING_PATTERN = r"\b\d+\.\d+/\d+\b"
+WORD_PATTERN = rf"(?u){DECIMAL_RATING_PATTERN}|\b\w+(?:['’/]\w+)*\b|[!?]"
 WORD = re.compile(WORD_PATTERN)
 TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*?)?\s*/?>")
 URL = re.compile(r"\b(?:https?://|www\.)[^\s<>]+", re.IGNORECASE)
 MENTION = re.compile(r"(?<![\w@])@\w+")
 HASHTAG = re.compile(r"(?<!\w)#(\w+)")
-NUMBER = re.compile(r"(?<![\w/])\d+(?:[.,]\d+)?(?![\w/])")
+NUMBER = re.compile(
+    rf"(?P<rating>{DECIMAL_RATING_PATTERN})|(?<![\w/])\d+(?:[.,]\d+)?(?![\w/])"
+)
 NEGATION = frozenset(
     {
         "not",
@@ -99,7 +116,7 @@ CLEANING_STEPS = (
     ("Unmark hashtag", lambda s: HASHTAG.sub(r"\1", s)),
     ("Expand contractions", expand_contractions),
     ("Filter symbols", lambda s: re.sub(r"[^\w\s!?./'’-]", " ", s)),
-    ("Normalize numbers", lambda s: NUMBER.sub(" num ", s)),
+    ("Normalize numbers", lambda s: NUMBER.sub(lambda m: m["rating"] or " num ", s)),
     ("Normalize spaces", normalize_whitespace),
 )
 
@@ -143,13 +160,14 @@ def ensure_nltk(*resources: str) -> None:
 
 
 def normalized_key(text: str) -> str:
+    """Canonical key for exact duplicates after markup, case and space normalization."""
     return normalize_whitespace(clean(text).casefold())
 
 
-def imdb_folds(frame: pd.DataFrame) -> list:
+def imdb_folds(frame: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
     """Group exact normalized duplicates to prevent same-review overlap in CV."""
     keys = frame.text.map(normalized_key)
-    splitter = StratifiedGroupKFold(5, shuffle=True, random_state=RANDOM_STATE)
+    splitter = StratifiedGroupKFold(CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     folds = list(splitter.split(frame, frame.label, keys))
     for train, valid in folds:
         assert set(keys.iloc[train]).isdisjoint(keys.iloc[valid])
@@ -157,20 +175,33 @@ def imdb_folds(frame: pd.DataFrame) -> list:
     return folds
 
 
-def token_statistics(train, test, unknown=None) -> dict:
-    """Count token occurrences, treating a reserved unknown token as OOV."""
+def token_statistics(train, test, unknown: str | None = None) -> dict:
+    """Separate unseen token occurrences from a tokenizer's emitted unknown sentinel."""
     vocab = {t for sequence in train for t in sequence}
     sizes = np.array([len(seq) for seq in test])
-    counts = np.array(
-        [sum(t not in vocab or t == unknown for t in seq) for seq in test]
+    counts = np.array([sum(t not in vocab for t in seq) for seq in test])
+    unknown_count = (
+        sum(seq.count(unknown) for seq in test) if unknown is not None else 0
+    )
+    # Preserve the inclusive OOV metric used by earlier callers.
+    inclusive = (
+        counts
+        if unknown is None or unknown not in vocab
+        else counts + np.array([seq.count(unknown) for seq in test])
     )
     return {
         "vocab": len(vocab),
         "mean_length": sizes.mean(),
         "median_length": float(np.median(sizes)),
-        "oov_count": counts.sum(),
-        "oov_rate": counts.sum() / max(1, sizes.sum()),
-        "documents_oov": (counts > 0).mean(),
+        "oov_count": inclusive.sum(),
+        "oov_rate": inclusive.sum() / max(1, sizes.sum()),
+        "documents_oov": (inclusive > 0).mean(),
+        "observed_oov_count": counts.sum(),
+        "observed_oov_rate": counts.sum() / max(1, sizes.sum()),
+        "unknown_count": unknown_count if unknown is not None else None,
+        "unknown_rate": unknown_count / max(1, sizes.sum())
+        if unknown is not None
+        else None,
         "lengths": sizes,
     }
 
@@ -203,6 +234,7 @@ def morphology(method: str):
 
 
 def collisions(mapping: dict[str, str]) -> tuple[float, dict[str, list[str]]]:
+    """Count original types in many-to-one groups and return those groups."""
     groups = {}
     for original, transformed in mapping.items():
         groups.setdefault(transformed, []).append(original)
@@ -211,6 +243,7 @@ def collisions(mapping: dict[str, str]) -> tuple[float, dict[str, list[str]]]:
 
 
 def binary_mi(documents, labels) -> pd.Series:
+    """Estimate mutual information in nats from binary term presence and binary labels."""
     vectorizer = CountVectorizer(binary=True, token_pattern=WORD_PATTERN)
     matrix = vectorizer.fit_transform(documents).tocsc()
     y = np.asarray(labels, dtype=int)
@@ -238,10 +271,10 @@ def classification_metrics(y, prediction, decision=None) -> dict:
     return result
 
 
-def vectorizer(kind: str, max_features=40_000):
+def vectorizer(kind: str, max_features: int = IMDB_MAX_FEATURES):
     options = {
         "token_pattern": WORD_PATTERN,
-        "min_df": 3,
+        "min_df": IMDB_MIN_DF,
         "max_features": max_features,
         "dtype": np.float32,
     }
@@ -257,7 +290,13 @@ def stable_hash(text: str) -> int:
 class Word2VecMean(BaseEstimator, TransformerMixin):
     """Fit CBOW on the given rows and pool in-vocabulary word vectors."""
 
-    def __init__(self, dimensions=100, window=5, min_count=5, epochs=5):
+    def __init__(
+        self,
+        dimensions=WORD2VEC_DIMENSIONS,
+        window=WORD2VEC_WINDOW,
+        min_count=WORD2VEC_MIN_COUNT,
+        epochs=WORD2VEC_EPOCHS,
+    ):
         self.dimensions = dimensions
         self.window = window
         self.min_count = min_count
@@ -302,8 +341,16 @@ class ReviewCleaner(BaseEstimator, TransformerMixin):
 
 def lexical_pipeline(kind: str):
     representation = Word2VecMean() if kind == "Word2Vec" else vectorizer(kind)
-    return make_pipeline(
-        ReviewCleaner(), representation, LinearSVC(random_state=RANDOM_STATE)
+    return make_pipeline(ReviewCleaner(), representation, sentiment_classifier(kind))
+
+
+def sentiment_classifier(kind: str) -> LinearSVC:
+    """Use the primal solver for unnormalized BoW to reach the same loss tolerance."""
+    return LinearSVC(
+        C=IMDB_SVM_C,
+        random_state=RANDOM_STATE,
+        dual=False if kind == "BoW" else "auto",
+        max_iter=IMDB_SVM_MAX_ITER,
     )
 
 
@@ -327,7 +374,10 @@ class MiniLM:
         if self.device == "cuda":
             self.model.half()
 
-    def encode(self, documents, cache=False):
+    def encode(
+        self, documents, cache: bool = False
+    ) -> tuple[np.ndarray, np.ndarray, float]:
+        """Return embedding rows, untruncated token lengths and cold encoding seconds."""
         texts = [clean(document) for document in documents]
         key = sha256()
         key.update(
@@ -355,7 +405,9 @@ class MiniLM:
         )
         vectors = self.model.encode(
             texts,
-            batch_size=64 if self.device == "cuda" else 24,
+            batch_size=MINILM_CUDA_BATCH_SIZE
+            if self.device == "cuda"
+            else MINILM_CPU_BATCH_SIZE,
             show_progress_bar=False,
             normalize_embeddings=True,
         )

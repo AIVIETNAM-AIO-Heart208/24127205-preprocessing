@@ -14,6 +14,7 @@ from preprocessing.text import (
     normalized_key,
     stop_filter,
     token_statistics,
+    vectorizer,
 )
 
 
@@ -30,6 +31,17 @@ def test_aggressive_preserves_rating_hashtag_and_punctuation():
         clean("@sam #Brilliant <br> https://example.com! 10/10 2020", "aggressive")
         == "brilliant ! 10/10 num"
     )
+
+
+@pytest.mark.parametrize("strategy", ["minimal", "expand", "aggressive"])
+def test_decimal_ratings_stay_single_tokens(strategy):
+    review = clean("8.5/10! 7/10 and 3.25 stars.", strategy)
+    assert lexical_tokens("12/25/2003") == ["12/25/2003"]
+    expected = ["8.5/10", "!", "7/10", "and"]
+    assert lexical_tokens(review)[:4] == expected
+    assert vectorizer("TF-IDF 2").build_tokenizer()(review)[:4] == expected
+    if strategy == "aggressive":
+        assert review.endswith("num stars.")
 
 
 @pytest.mark.parametrize(
@@ -56,6 +68,10 @@ def test_oov_measures_occurrences_and_reserved_unknowns():
     assert stats["oov_count"] == 3
     assert stats["oov_rate"] == 0.75
     assert stats["documents_oov"] == 0.5
+    assert stats["observed_oov_count"] == 2
+    assert stats["observed_oov_rate"] == 0.5
+    assert stats["unknown_count"] == 1
+    assert stats["unknown_rate"] == 0.25
     assert token_statistics([[]], [[]])["oov_rate"] == 0
 
 
@@ -93,3 +109,31 @@ def test_pipeline_can_infer_unseen_or_empty_text():
     vocabulary = model.steps[1][1].vocabulary_.copy()
     assert np.isfinite(model.decision_function(["never-seen token", "", "<br/>"])).all()
     assert model.steps[1][1].vocabulary_ == vocabulary
+
+
+def test_word2vec_pooling_returns_zero_for_unknown_only_review():
+    from preprocessing.text import Word2VecMean
+
+    model = Word2VecMean(dimensions=8, min_count=1, epochs=2).fit(
+        ["good movie", "bad movie"] * 4
+    )
+    vectors = model.transform(["good movie", "unseen", ""])
+    assert vectors.shape == (3, 8)
+    assert np.any(vectors[0])
+    np.testing.assert_array_equal(vectors[1:], np.zeros((2, 8)))
+
+
+def test_sparse_and_dense_geometry_share_the_same_definition():
+    from scipy.sparse import csr_matrix
+    from sklearn.preprocessing import normalize
+
+    from preprocessing.text import matrix_stats, paired_cosine
+
+    dense = np.array([[1.0, 0.0], [1.0, 1.0], [0.0, 0.0]])
+    matrix = csr_matrix(dense)
+    assert matrix_stats(matrix)["sparsity"] == 0.5
+    assert matrix_stats(dense)["nnz"] == 3
+    for data in (dense, matrix):
+        np.testing.assert_allclose(
+            paired_cosine(normalize(data), [0, 0], [1, 2]), [2**-0.5, 0]
+        )

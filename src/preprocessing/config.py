@@ -1,17 +1,19 @@
-"""WeatherAUS experiment protocol."""
+"""Shared paths and reproducible WeatherAUS and IMDb experiment settings."""
 
 from pathlib import Path
 
 RANDOM_STATE = 42
 ALPHA = 0.05
 CV_FOLDS = 5
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+
+# WeatherAUS
 MASK_RATE = 0.10
 IMPUTATION_N = 15_000
 OUTLIER_N = 10_000
 SELECTION_N = 20_000
 VISUAL_N = 5_000
 DATASET = "jsphyg/weather-dataset-rattle-package"
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 DEVELOPMENT_FRACTION = 0.80
 THREAD_LIMIT = 1
@@ -29,3 +31,19 @@ TARGET_SMOOTHING = 20
 TSNE_PERPLEXITY = 30
 UMAP_NEIGHBORS = 15
 UMAP_MIN_DIST = 0.10
+
+# IMDb
+BPE_VOCAB_SIZE = 8_000
+IMDB_MAX_FEATURES = 40_000
+IMDB_MIN_DF = 3
+IMDB_PAIR_COUNT = 800
+IMDB_VISUAL_N = 1_000
+IMDB_TSNE_PERPLEXITY = 30
+WORD2VEC_DIMENSIONS = 100
+WORD2VEC_WINDOW = 5
+WORD2VEC_MIN_COUNT = 5
+WORD2VEC_EPOCHS = 5
+IMDB_SVM_MAX_ITER = 5_000
+IMDB_SVM_C = 1.0
+MINILM_CPU_BATCH_SIZE = 24
+MINILM_CUDA_BATCH_SIZE = 64
