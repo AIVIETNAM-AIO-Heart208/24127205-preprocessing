@@ -51,6 +51,26 @@ def test_cbow_windows_keep_reviews_separate_and_exclude_empty_contexts():
     np.testing.assert_array_equal(windows, [[0, 1, 2], [1, 2, 0]])
 
 
+def test_cbow_windows_returns_empty_after_subsampling():
+    windows = cbow_windows([np.array([], dtype=np.int32)], window=5)
+    assert windows.shape == (0, 11)
+    assert windows.dtype == np.int32
+
+
+def test_cbow_fit_with_empty_epochs_on_cpu(monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    model = Word2VecMean(min_count=1).fit(["a b"])
+    assert set(model.vocabulary_) == {"a", "b"}
+    assert model.vectors_.shape == (3, model.dimensions)
+    assert np.isfinite(model.vectors_).all()
+    vectors = model.transform(["a b", "unknown"])
+    assert vectors.shape == (2, model.dimensions)
+    assert np.isfinite(vectors).all()
+    np.testing.assert_array_equal(vectors[1], np.zeros(model.dimensions))
+
+
 def test_cbow_updates_embeddings_on_cpu(monkeypatch):
     import torch
 

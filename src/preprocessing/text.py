@@ -294,7 +294,10 @@ def cbow_windows(reviews, window):
     for review in reviews:
         stream[offset : offset + len(review)] = review
         offset += len(review) + window
-    windows = np.lib.stride_tricks.sliding_window_view(stream, 2 * window + 1)
+    width = 2 * window + 1
+    if stream.size < width:
+        return np.empty((0, width), dtype=stream.dtype)
+    windows = np.lib.stride_tricks.sliding_window_view(stream, width)
     valid = (windows[:, window] != 0) & (np.count_nonzero(windows, axis=1) > 1)
     return windows[valid]
 
@@ -367,6 +370,8 @@ class Word2VecMean(BaseEstimator, TransformerMixin):
         for epoch in range(self.epochs):
             sampled = [row[rng.random(len(row)) < keep[row]] for row in encoded]
             windows = cbow_windows(sampled, self.window)
+            if len(windows) == 0:
+                continue
             permutation = rng.permutation(len(windows))
             optimizer.param_groups[0]["lr"] = 0.025 * (1 - 0.9 * epoch / self.epochs)
             for start in range(0, len(windows), batch_size):
@@ -393,6 +398,7 @@ class Word2VecMean(BaseEstimator, TransformerMixin):
                 loss.backward()
                 optimizer.step()
 
+        # If every epoch was empty, the input embeddings still have their initial weights.
         self.vectors_ = inputs.weight.detach().cpu().numpy()
         return self
 
