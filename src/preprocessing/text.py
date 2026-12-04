@@ -2,6 +2,7 @@
 
 import html
 import re
+from collections import Counter
 from functools import cache
 from hashlib import sha256
 from pathlib import Path
@@ -283,12 +284,23 @@ def vectorizer(kind: str, max_features: int = IMDB_MAX_FEATURES):
     return TfidfVectorizer(**options, ngram_range=(1, int(kind[-1])), sublinear_tf=True)
 
 
-def stable_hash(text: str) -> int:
-    return int.from_bytes(sha256(text.encode()).digest()[:8], "little")
+def cbow_windows(reviews, window):
+    """Return windows whose centers and at least one neighbor have a vocabulary ID."""
+    # Zero padding between reviews blocks context from crossing a review boundary.
+    stream = np.zeros(
+        sum(len(review) + window for review in reviews) + window, np.int32
+    )
+    offset = window
+    for review in reviews:
+        stream[offset : offset + len(review)] = review
+        offset += len(review) + window
+    windows = np.lib.stride_tricks.sliding_window_view(stream, 2 * window + 1)
+    valid = (windows[:, window] != 0) & (np.count_nonzero(windows, axis=1) > 1)
+    return windows[valid]
 
 
 class Word2VecMean(BaseEstimator, TransformerMixin):
-    """Fit CBOW on the given rows and pool in-vocabulary word vectors."""
+    """Train CBOW with negative sampling and mean-pool its input embeddings."""
 
     def __init__(
         self,
@@ -303,32 +315,111 @@ class Word2VecMean(BaseEstimator, TransformerMixin):
         self.epochs = epochs
 
     def fit(self, X, y=None):
-        from gensim.models import Word2Vec
+        import torch
+        from torch import nn
+        from torch.nn import functional as F
 
-        self.model_ = Word2Vec(
-            [lexical_tokens(text.lower()) for text in X],
-            vector_size=self.dimensions,
-            window=self.window,
-            min_count=self.min_count,
-            epochs=self.epochs,
-            seed=RANDOM_STATE,
-            workers=1,
-            hashfxn=stable_hash,
+        if min(self.dimensions, self.window, self.min_count, self.epochs) < 1:
+            raise ValueError("CBOW parameters must be positive")
+        tokens = [lexical_tokens(text.lower()) for text in X]
+        counts = Counter(token for review in tokens for token in review)
+        words = [
+            word for word, count in counts.most_common() if count >= self.min_count
+        ]
+        self.vocabulary_ = {word: i for i, word in enumerate(words, start=1)}
+        self.vectors_ = np.zeros((len(words) + 1, self.dimensions), dtype=np.float32)
+        if len(words) < 2:
+            return self
+
+        encoded = [
+            np.array([self.vocabulary_.get(w, 0) for w in review], np.int32)
+            for review in tokens
+        ]
+        frequencies = np.array([counts[w] for w in words], dtype=float)
+        relative = frequencies / frequencies.sum()
+        keep = np.r_[
+            1, np.minimum(1, (np.sqrt(relative / 0.001) + 1) * 0.001 / relative)
+        ]
+        cumulative = np.r_[0, np.cumsum(frequencies**0.75)]
+        cumulative /= cumulative[-1]
+
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device_ = device.type
+        rng = np.random.default_rng(RANDOM_STATE)
+        rng_torch = torch.Generator(device=device).manual_seed(RANDOM_STATE)
+        cdf = torch.as_tensor(cumulative, device=device, dtype=torch.float64)
+        initial = rng.uniform(-0.5, 0.5, self.vectors_.shape).astype(np.float32)
+        initial /= self.dimensions
+        initial[0] = 0
+        inputs = nn.Embedding.from_pretrained(
+            torch.from_numpy(initial).to(device),
+            freeze=False,
+            padding_idx=0,
+            sparse=True,
         )
+        outputs = nn.Embedding.from_pretrained(
+            torch.zeros_like(inputs.weight), freeze=False, padding_idx=0, sparse=True
+        )
+        optimizer = torch.optim.SGD([inputs.weight, outputs.weight], lr=0.025)
+        context_indices = [i for i in range(2 * self.window + 1) if i != self.window]
+        batch_size = 1024
+
+        for epoch in range(self.epochs):
+            sampled = [row[rng.random(len(row)) < keep[row]] for row in encoded]
+            windows = cbow_windows(sampled, self.window)
+            permutation = rng.permutation(len(windows))
+            optimizer.param_groups[0]["lr"] = 0.025 * (1 - 0.9 * epoch / self.epochs)
+            for start in range(0, len(windows), batch_size):
+                batch = torch.as_tensor(
+                    windows[permutation[start : start + batch_size]],
+                    device=device,
+                    dtype=torch.long,
+                )
+                context, center = batch[:, context_indices], batch[:, self.window]
+                pooled = inputs(context).sum(dim=1) / (context != 0).sum(
+                    dim=1, keepdim=True
+                )
+                # Draw from freq**0.75 conditional on excluding the true center.
+                left, right = cdf[center - 1, None], cdf[center, None]
+                draw = torch.rand(
+                    (len(batch), 5), generator=rng_torch, device=device, dtype=cdf.dtype
+                ) * (1 - (right - left))
+                draw = draw + (draw >= left) * (right - left)
+                negatives = torch.searchsorted(cdf[1:], draw, right=True) + 1
+                positive = (outputs(center) * pooled).sum(dim=1)
+                negative = (outputs(negatives) * pooled[:, None]).sum(dim=2)
+                loss = -(F.logsigmoid(positive).sum() + F.logsigmoid(-negative).sum())
+                optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                optimizer.step()
+
+        self.vectors_ = inputs.weight.detach().cpu().numpy()
         return self
 
     def transform(self, X):
-        vectors = self.model_.wv
         matrix = np.zeros((len(X), self.dimensions), np.float32)
         for i, text in enumerate(X):
             indices = [
-                vectors.key_to_index[t]
-                for t in lexical_tokens(text.lower())
-                if t in vectors
+                self.vocabulary_[token]
+                for token in lexical_tokens(text.lower())
+                if token in self.vocabulary_
             ]
             if indices:
-                matrix[i] = vectors.vectors[indices].mean(axis=0)
+                matrix[i] = self.vectors_[indices].mean(axis=0)
         return matrix
+
+    def most_similar(self, word, topn=5):
+        index = self.vocabulary_[word]
+        norm = np.linalg.norm(self.vectors_, axis=1)
+        dot = self.vectors_ @ self.vectors_[index]
+        denominator = norm * norm[index]
+        scores = np.divide(
+            dot, denominator, out=np.zeros_like(dot), where=denominator > 0
+        )
+        scores[[0, index]] = -np.inf
+        words = list(self.vocabulary_)
+        order = np.argsort(-scores, kind="stable")[: min(topn, len(words) - 1)]
+        return [(words[i - 1], float(scores[i])) for i in order]
 
 
 class ReviewCleaner(BaseEstimator, TransformerMixin):

@@ -62,7 +62,7 @@ VIF cực đại nằm trong khoảng 32–34 trên fold đại diện. Chương
 
 Trên mẫu 20.000 dòng, bộ lọc ANOVA/χ² với 5 biến đạt macro F1 trung bình 0,701, Gradient Boosting với 5 biến đạt 0,725. Khi giữ toàn bộ 21 biến, điểm trung bình là 0,738. RFECV chọn lần lượt 20, 10, 21, 21 và 21 biến theo năm fold ngoài, macro F1 trung bình 0,73754. Xếp hạng ANOVA/χ² bằng log xác suất đuôi tách được bốn biến có p hiển thị bằng 0 ở fold cuối, theo thứ tự Humidity3pm, Sunshine, RainToday và Cloud3pm. Giữ cả 21 biến ở đối chứng ordinal. Các biểu đồ PCA, t-SNE và UMAP dùng cùng 5.000 dòng, trên biểu diễn one-hot. Hai chiều có thể làm mất thông tin hữu ích cho dự báo. Đánh giá phân loại vì thế dựa vào fold theo thời gian. [Bảng thứ hạng, đường F1 và hình chiếu](weather/03_feature_engineering_evaluation.ipynb) {cite:p}`umap2018`
 
-Hai trục PCA đầu giải thích 41,95% phương sai. Cần 57 thành phần để giữ 95%. Trong hình chiếu hai chiều, tỷ lệ láng giềng khác lớp trong 10 điểm gần nhất lần lượt là 24,7% (PCA), 24,2% (t-SNE) và 25,8% (UMAP). Mức chồng lấp còn đáng kể trên cả ba hình.
+Hai trục PCA đầu giải thích 41,95% phương sai. Cần 57 thành phần để giữ 95%. Trong hình chiếu hai chiều, tỷ lệ láng giềng khác lớp trong 10 điểm gần nhất lần lượt là 24,7% (PCA), 24,2% (t-SNE) và 26,0% (UMAP tự cài đặt). Mức chồng lấp còn đáng kể trên cả ba hình. Bản UMAP dùng phép hợp mờ trên đồ thị k-NN thưa, rồi tối ưu bố cục bằng lấy mẫu cạnh và lực đẩy với mẫu âm.
 
 ### Ablation và so sánh encoder qua năm fold
 
@@ -125,7 +125,7 @@ IMDb có 50.000 review tiếng Anh có nhãn, chia 25.000 train và 25.000 test,
 
 Median độ dài là 177 từ ở cả hai lớp. Mann–Whitney sau hiệu chỉnh Holm cho p = 1,00 đối với số từ và ký tự, và p ≈ 1,94 × 10⁻¹³ đối với số câu. Rank-biserial của số câu là −0,055, với median 10 ở cả hai lớp. Khác biệt thứ hạng có quy mô nhỏ và không cung cấp dấu hiệu phân loại mạnh khi xét riêng độ dài.
 
-TTR train là 0,01418 trên 84.174 type và 5.934.549 token. Khi cố định ngân sách 100.000 token, TTR mẫu lớp dương là 0,12604, còn lớp âm là 0,11863. Zipf exponent ở hạng 10–1.000 là 1,062 trên toàn train, 1,078 ở lớp âm và 1,057 ở lớp dương. Ở vùng hạng từ 10.000, exponent toàn train lên 1,812. Khoảng 40,3% type chỉ xuất hiện một lần. R² cao trong miền giữa không đủ để khẳng định luật lũy thừa trên cả dải hạng. Word cloud và bảng top từ cho thấy các từ như movie, film và good phổ biến chung, còn token br phản ánh markup. [Top từ, word clouds, TTR và đồ thị Zipf](imdb/05_eda.ipynb) {cite:p}`zipf1949`
+TTR train là 0,01418 trên 84.174 type và 5.934.549 token. Khi cố định ngân sách 100.000 token, TTR mẫu lớp dương là 0,12604, còn lớp âm là 0,11863. Zipf exponent ở hạng 10–1.000 là 1,062 trên toàn train, 1,078 ở lớp âm và 1,057 ở lớp dương. Ở vùng hạng từ 10.000, exponent toàn train lên 1,812. Khoảng 40,3% type chỉ xuất hiện một lần. R² cao trong miền giữa không đủ để khẳng định luật lũy thừa trên cả dải hạng. Word cloud tự bố trí glyph bằng Matplotlib. Hình và bảng top từ cho thấy các từ như movie, film và good phổ biến chung, còn token br phản ánh markup. [Top từ, word clouds, TTR và đồ thị Zipf](imdb/05_eda.ipynb) {cite:p}`zipf1949`
 
 ### Chuẩn hóa, OOV và biến đổi hình thái
 
@@ -150,16 +150,16 @@ Mọi biểu diễn dùng minimal cleaning và cùng năm fold. Bảng dùng ma 
 
 | Biểu diễn | Chiều | Sparsity | OOV train / giới hạn | Label silhouette | Macro F1 CV ± SD | ROC-AUC CV | Thời gian tạo ma trận train (s) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| BoW | 37.721 | 99,63% | 1,07% OOV | 0,00762 | 0,86126 ± 0,00465 | 0,93252 | 3,46 |
-| TF-IDF unigram | 37.721 | 99,63% | 1,07% OOV | 0,00290 | 0,89418 ± 0,00508 | 0,95983 | 3,68 |
-| TF-IDF 1–2 | 40.000 | 99,38% | 4,69% OOV | 0,00198 | 0,90558 ± 0,00617 | 0,96593 | 12,68 |
-| TF-IDF 1–3 | 40.000 | 99,33% | 5,63% OOV | 0,00191 | 0,90458 ± 0,00670 | 0,96599 | 31,46 |
-| Word2Vec CBOW | 100 | 0,00% | 1,50% OOV | 0,04533 | 0,80772 ± 0,01027 | 0,88581 | 32,80 |
+| BoW | 37.721 | 99,63% | 1,07% OOV | 0,00762 | 0,86126 ± 0,00465 | 0,93252 | 3,18 |
+| TF-IDF unigram | 37.721 | 99,63% | 1,07% OOV | 0,00290 | 0,89418 ± 0,00508 | 0,95983 | 3,19 |
+| TF-IDF 1–2 | 40.000 | 99,38% | 4,69% OOV | 0,00198 | 0,90558 ± 0,00617 | 0,96593 | 11,61 |
+| TF-IDF 1–3 | 40.000 | 99,33% | 5,63% OOV | 0,00191 | 0,90458 ± 0,00670 | 0,96599 | 30,42 |
+| Word2Vec CBOW | 100 | 0,00% | 1,50% OOV | 0,05463 | 0,81489 ± 0,00981 | 0,89417 | 67,74 (CUDA) |
 | MiniLM | 384 | 0,58% | 41,14% vượt 256 token | 0,01881 | 0,81766 ± 0,00217 | 0,89973 | 16,76 (CUDA) |
 
 BoW dùng bộ giải primal với cùng hàm mục tiêu squared hinge và $C=1$. Cả năm fold hội tụ trong 737–1.282 vòng, với macro F1 trung bình 0,86126. Khi đọc thời gian fit phải tính đến lựa chọn bộ giải.
 
-Bigram nâng macro F1 trung bình khoảng 0,011 so với unigram. Từ điển giữ các cụm như not good và highly recommend, trong khi not worth watching nằm ngoài 40.000 feature của cả hai cấu hình nhiều n-gram. Thêm trigram tốn thêm thời gian và làm macro F1 trung bình giảm 0,00100. Word2Vec có ví dụ láng giềng hợp nghĩa như excellent gần outstanding, nhưng cũng có từ trái chiều xuất hiện trong ngữ cảnh tương tự. Word2Vec có label silhouette cao nhất mà F1 thấp nhất trong bảng. Silhouette đo cấu trúc khoảng cách toàn cục theo nhãn, còn bộ phân loại học hướng phân tách có giám sát. [Không gian đặc trưng và chỉ số từng fold](imdb/07_vectorization_evaluation.ipynb) {cite:p}`salton1988,mikolov2013,reimers2019`
+Bigram nâng macro F1 trung bình khoảng 0,011 so với unigram. Từ điển giữ các cụm như not good và highly recommend, trong khi not worth watching nằm ngoài 40.000 feature của cả hai cấu hình nhiều n-gram. Thêm trigram tốn thêm thời gian và làm macro F1 trung bình giảm 0,00100. CBOW tự huấn luyện bằng PyTorch cho macro F1 CV 0,81489 và silhouette theo nhãn 0,05463. Chênh lệch cosine nội lớp–chéo lớp là 0,00482. Các ví dụ từ gần nhất trong notebook minh họa cách embedding nhóm từ có ngữ cảnh tương tự. Silhouette đo cấu trúc khoảng cách toàn cục theo nhãn, còn bộ phân loại học hướng phân tách có giám sát. [Không gian đặc trưng và chỉ số từng fold](imdb/07_vectorization_evaluation.ipynb) {cite:p}`salton1988,mikolov2013,reimers2019`
 
 Trên 2.400 cặp được đối chiếu giữa các biểu diễn, MiniLM có chênh nội lớp–chéo lớp trung bình khoảng 0,00950, lớn hơn khoảng 0,00091 của TF-IDF 1–2. MiniLM cũng có silhouette cụm 0,03039 so với 0,00233, nhưng có ARI 0,02786 và NMI 0,02106, đều thấp hơn TF-IDF (0,04156 và 0,03024). Các cụm chỉ khớp yếu với sentiment. Truncation ở 41,14% train có thể mất phần kết review và cần được xem xét khi so diễn giải. Thử chunking có thể tách tác động của giới hạn input khỏi tác động của biểu diễn trong một nghiên cứu tiếp theo.
 
@@ -187,7 +187,7 @@ Các bước học từ vựng, IDF và Word2Vec chỉ fit trên fold train. CV 
 
 Cực trị có thể là dấu hiệu mưa thật, tương tự phủ định và dấu câu có thể mang sắc thái trong review. Cả hai bộ dữ liệu cho thấy tiêu chí nội tại và mục tiêu dự báo có thể dẫn đến các lựa chọn khác nhau. RMSE mô tả sai số tái tạo giá trị được che, còn silhouette mô tả cấu trúc khoảng cách. Các chỉ số này bổ sung cho kết quả CV.
 
-Dùng chênh lệch theo fold và SD để mô tả độ ổn định. Các fold chia sẻ dữ liệu huấn luyện, nên SD giữa fold có ý nghĩa mô tả. Chi phí WeatherAUS phản ánh thời gian tìm lân cận của k-NN. MiniLM chạy trên CUDA trong lần đo chính, còn các biểu diễn cổ điển chạy trên CPU. Các số giây mô tả quy trình đã chạy trên từng thiết bị.
+Dùng chênh lệch theo fold và SD để mô tả độ ổn định. Các fold chia sẻ dữ liệu huấn luyện, nên SD giữa fold có ý nghĩa mô tả. Chi phí WeatherAUS phản ánh thời gian tìm lân cận của k-NN. MiniLM dùng thời gian encode đã lưu từ lần chạy CUDA. CBOW chạy trên CUDA và thời gian trong bảng gồm cả huấn luyện. BoW và TF-IDF chạy trên CPU. Các số giây mô tả quy trình đã chạy trên từng thiết bị.
 
 ## Hai pipeline được chọn
 

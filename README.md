@@ -51,7 +51,7 @@ Chỉ dùng tập phát triển để chọn phương pháp. Các fold cách nha
 
 Chương 04 giới hạn k-NN ở tối đa 6.000 hàng tham chiếu từ train trong mỗi lần fit. Giới hạn này giữ nguyên số dòng chấm điểm và áp dụng cả khi refit. Holdout lịch sử đã được xem ở các vòng trước. Các điểm trên đó dùng để đối chiếu sau khi khóa cấu hình bằng CV. Bài toán đầy đủ là đánh giá hồi cứu trên bản ghi ngày đã tổng hợp.
 
-UMAP được chính đề bài nêu cho tập lớn, nhưng danh sách thư viện chung không liệt kê thư viện triển khai riêng. Dự án dùng `umap-learn` chỉ cho biểu đồ được yêu cầu; `numba` là phụ thuộc tính toán của nó. Binary Encoding và kiểm định Little được viết bằng NumPy/SciPy. Quy trình tải CSV dùng thư viện chuẩn Python. Phiên bản các phụ thuộc trực tiếp nằm trong `requirements.txt`.
+UMAP dùng đồ thị thưa NumPy/SciPy, tìm láng giềng bằng scikit-learn và tối ưu tọa độ bằng mã trong dự án. Binary Encoding và kiểm định Little cũng dùng NumPy/SciPy. Quy trình tải CSV dùng thư viện chuẩn Python. Phiên bản phụ thuộc trực tiếp nằm trong `requirements.txt`.
 
 ## Tái lập phần IMDb
 
@@ -62,7 +62,7 @@ python -m pytest -q
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 book/imdb/*.ipynb
 ```
 
-Các thí nghiệm chính dùng đủ 25.000 review train, năm fold phân tầng theo nhóm review trùng và 25.000 review test. MiniLM dùng CUDA nếu có, còn CPU chạy lâu hơn. Trên môi trường CUDA 12.8 tương thích, có thể cài wheel từ `https://download.pytorch.org/whl/cu128` trước khi cài requirements. Book build từ output notebook đã lưu.
+Các thí nghiệm chính dùng đủ 25.000 review train, năm fold phân tầng theo nhóm review trùng và 25.000 review test. Word cloud bố trí glyph bằng Matplotlib. Word2Vec huấn luyện CBOW với negative sampling bằng PyTorch. CBOW và MiniLM dùng CUDA nếu có, còn CPU chạy lâu hơn. Seed cố định kiểm soát lấy mẫu và khởi tạo CBOW. Phép cộng gradient trên GPU có thể làm số đo dao động nhẹ giữa các lần chạy. Trên môi trường CUDA 12.8 tương thích, có thể cài wheel từ `https://download.pytorch.org/whl/cu128` trước khi cài requirements. Book build từ output notebook đã lưu.
 
 ## GitHub Pages
 
